@@ -2,7 +2,7 @@ const byId = id => document.getElementById(id);
 const form = byId('upload');
 const file = byId('file');
 const format = byId('format');
-const status = byId('status');
+const statusLine = byId('status');
 const buckets = byId('buckets');
 const requests = byId('requests');
 const timeline = byId('timeline');
@@ -22,8 +22,8 @@ async function query(route, data = {}) {
 }
 
 function showStatus(message, error = false) {
-  status.textContent = message;
-  status.dataset.error = error;
+  statusLine.textContent = message;
+  statusLine.dataset.error = error;
 }
 
 function clearTimeline() {
@@ -128,6 +128,9 @@ form.addEventListener('submit', async event => {
 });
 
 const initialSelection = selection;
-query('buckets').then(result => {
-  if (initialSelection === selection && result.errorBuckets.length) showBuckets(result.errorBuckets);
-}).catch(error => showStatus(error.message, true));
+try {
+  const { errorBuckets } = await query('buckets');
+  if (initialSelection === selection && errorBuckets.length) showBuckets(errorBuckets);
+} catch (error) {
+  showStatus(error.message, true);
+}

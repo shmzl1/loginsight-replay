@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LogInsight 应用故障回放台</title>
   <link rel="stylesheet" href="/app.css">
-  <script src="/app.js" defer></script>
+  <script src="/app.js" type="module"></script>
 </head>
 <body>
   <header><strong>LogInsight</strong><h1>应用故障回放台</h1></header>
@@ -14,7 +14,7 @@
       <label>日志文件<input id="file" type="file" accept=".txt,.log,.jsonl" required></label>
       <label>解析格式<select id="format"><option value="text">基础文本</option><option value="jsonl">JSONL 插件</option></select></label>
       <button type="submit">导入日志</button>
-      <p id="status" role="status"></p>
+      <output id="status"></output>
     </form>
     <section class="panel">
       <h2>错误时间分布 <small>UTC · 每分钟 ERROR 数</small></h2>

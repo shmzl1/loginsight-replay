@@ -15,6 +15,7 @@ select, button { padding: .42rem .7rem; border-radius: .4rem; border: 1px solid 
 button { cursor: pointer; }
 button[type=submit] { background: #116758; color: white; border-color: #116758; }
 button[aria-pressed=true] { border-color: #116758; background: #e1f4ef; }
+#status { display: block; margin: 0; }
 #status[data-error=true] { color: #a42727; }
 .buckets { display: flex; gap: .6rem; overflow-x: auto; }
 .buckets button { flex: 0 0 auto; min-width: 9rem; display: grid; gap: .4rem; text-align: left; }

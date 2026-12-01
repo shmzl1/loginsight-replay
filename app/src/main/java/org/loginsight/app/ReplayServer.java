@@ -50,7 +50,8 @@ public final class ReplayServer {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.createContext("/", replay::handle);
         server.start();
-        System.out.println("http://127.0.0.1:" + server.getAddress().getPort());
+        // 启动器与端到端测试按约定从标准输出读取监听地址，这里不使用日志框架。
+        System.out.println("http://127.0.0.1:" + server.getAddress().getPort()); // NOSONAR java:S106
     }
 
     private void handle(HttpExchange exchange) throws IOException {
