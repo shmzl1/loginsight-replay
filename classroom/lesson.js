@@ -3,6 +3,17 @@ let view, live, busy=false;
 const loaded={basic:new Set(),plugin:new Set()};
 function button(text,fn){const b=document.createElement('button');b.textContent=text;b.onclick=async()=>{try{await fn();}catch(e){msg.textContent=e.message;}};quick.append(b);return b;}
 async function post(path){const r=await fetch(path,{method:'POST',headers:{'X-Classroom':'local'}});if(!r.ok)throw Error('课堂窗口未就绪');}
+function importButton(label, names) {
+ const b=button(label,()=>imports(names));
+ b.disabled=true;
+ const expected='/'+view;
+ const enable=()=>{
+   if(frame.contentWindow.location.pathname===expected && frame.contentDocument.readyState==='complete'){
+     b.disabled=false;frame.removeEventListener('load',enable);
+   }
+ };
+ frame.addEventListener('load',enable);
+}
 function show(v){
  if(busy)return;view=v;msg.textContent='';quick.replaceChildren();
  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
@@ -15,8 +26,8 @@ function show(v){
    button('粘贴到空白记事本',()=>post('/window/pad'));
    button('打开导出',()=>{window.open('/exported','_blank','noopener');});
  }else if(v==='basic'||v==='plugin'){
-   frame.src='/'+v;button(v==='basic'?'导入 campus.txt':'导入两份样例',()=>imports(v==='basic'?['campus.txt']:['campus.txt','quota.jsonl']));
-   if(v==='plugin')button('导入坏行文件',()=>imports(['bad.txt']));
+   frame.src='/'+v;importButton(v==='basic'?'导入 campus.txt':'导入两份样例',v==='basic'?['campus.txt']:['campus.txt','quota.jsonl']);
+   if(v==='plugin')importButton('导入坏行文件',['bad.txt']);
  }else frame.src=v==='guide'?'/guide.html':'/evidence/'+v+'.html';
 }
 async function imports(names){
