@@ -22,6 +22,9 @@ final class BoardSession {
     String time = "";
     Long total;
     private Turn current;
+    private String startedTurn = "";
+    private String endedTurn = "";
+    private String startedAt = "";
     private String pending = "";
     private final java.util.Set<String> asynchronousQuestions = new java.util.HashSet<>();
 
@@ -103,6 +106,12 @@ final class BoardSession {
             }
             case "start", "end", "aborted" -> {
                 if (current == t) {
+                    if (kind.equals("start")) {
+                        startedTurn = t.id;
+                        startedAt = timestamp;
+                    } else if (kind.equals("end")) {
+                        endedTurn = t.id;
+                    }
                     state = switch (kind) {
                         case "start" -> "进行中";
                         case "end" -> "本轮已结束";
@@ -156,6 +165,7 @@ final class BoardSession {
         return new JSONObject().put("id", id).put("title", title.isBlank() ? "未命名会话" : title)
                 .put("project", project).put("state", asynchronousQuestions.isEmpty() ? state : "待处理").put("time", time).put("action", last)
                 .put("latestRequest", latestRequest.substring(0, Math.min(240, latestRequest.length())))
+                .put("startedTurn", startedTurn).put("startedAt", startedAt).put("endedTurn", endedTurn)
                 .put("eventCount", eventCount).put("tokens", total == null ? JSONObject.NULL : total).put("count", turns.size());
     }
 

@@ -327,17 +327,48 @@ h3 {
   color: #865007;
   background: #fff1ce;
 }
-.task.flash {
-  animation: flash 0.8s ease-out;
+.badge.ended,
+#state.ended {
+  color: #096747;
+  background: #dcf3e8;
 }
-@keyframes flash {
-  0%,
-  25% {
-    background: #dbe8ff;
-  }
-  100% {
-  }
+.task.turn-start {
+  background: #c6e0ff;
+  border-color: #1683ff;
+  box-shadow: inset 0 0 22px #5aabff80, 0 0 14px #2685ff58;
 }
+.task.turn-end {
+  background: #c9f1dc;
+  border-color: #169561;
+  box-shadow: inset 0 0 22px #79dbac70, 0 0 14px #21996748;
+}
+.task.turn-start::after { border-color: #1683ff; }
+.task.turn-end::after { border-color: #169561; }
+.task.turn-start .badge,
+.task.turn-end .badge {
+  transform: scale(1.25);
+  transform-origin: left center;
+}
+.task.turn-end .state-icon.finished {
+  width: 23px;
+  height: 23px;
+  margin-block: -4px;
+}
+.task.turn-end .state-icon svg {
+  width: 19px;
+  height: 19px;
+}
+.start-ring,.sweep-track,.start-sweep {position:absolute;pointer-events:none}
+.start-ring,.sweep-track {inset:0;border-radius:inherit}
+.sweep-track {overflow:hidden}
+.start-sweep {top:0;left:0;width:100%;height:3px;transform:translateX(-105%);background:linear-gradient(90deg,transparent 5%,#82c7ff 40%,#1475ff 65%,transparent 95%)}
+.badge {display:inline-flex;align-items:center;gap:5px}
+.state-icon {display:inline-grid;place-items:center;width:14px;height:14px;flex:none}
+.running .state-icon::before {content:'';width:8px;height:8px;background:#2477ff;border-radius:50%;animation:breathe 2.4s ease-in-out infinite}
+@keyframes breathe {50%{box-shadow:0 0 0 3px #287aff24}}
+.state-icon.finished {background:#15825e;border-radius:50%}
+.state-icon svg {width:12px;height:12px}
+.state-icon path {fill:none;stroke:white;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:0}
 #sync {
   border-top: 1px solid var(--line);
   padding: 10px 2px 0;
@@ -449,17 +480,6 @@ h1 {
   border-radius: 5px;
   font-size: 13px;
 }
-.grow {
-  animation: grow 0.45s ease-out;
-}
-@keyframes grow {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
 #replaybar {
   color: #294d9a;
   font-size: 14px;
@@ -494,6 +514,16 @@ h1 {
 }
 .event:last-child {
   border: 0;
+}
+.execution-records {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f6f8fc;
+}
+.execution-records > summary {
+  font-weight: 600;
 }
 .event h3 {
   display: flex;

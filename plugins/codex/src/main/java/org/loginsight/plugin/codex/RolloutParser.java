@@ -22,7 +22,7 @@ public final class RolloutParser implements SelectiveLogParser {
             JSONObject p = row.getJSONObject("payload");
             String turn = p.optString("turn_id", "");
             JSONObject fields = switch (row.getString("type")) {
-                case "session_meta" -> event("session").put("id", p.optString("id"))
+                case "session_meta" -> event(isGuardianReview(p) ? "guardian_review" : "session").put("id", p.optString("id"))
                         .put("cwd", p.optString("cwd"));
                 case "turn_context" -> event("context");
                 case "token_usage_record" -> usage(p, "thread_token_usage", "turn_token_usage");
@@ -38,6 +38,15 @@ public final class RolloutParser implements SelectiveLogParser {
         } catch (RuntimeException ex) {
             throw new ParseException("Invalid Codex rollout record", ex);
         }
+    }
+
+    private static boolean isGuardianReview(JSONObject meta) {
+        if ("guardian_review".equals(meta.opt("thread_source"))) {
+            return true;
+        }
+        JSONObject source = meta.optJSONObject("source");
+        JSONObject subagent = source == null ? null : source.optJSONObject("subagent");
+        return subagent != null && "guardian".equals(subagent.opt("other"));
     }
 
     private static JSONObject event(String kind) {

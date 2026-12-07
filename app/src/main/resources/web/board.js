@@ -6,7 +6,7 @@ const labels = {
   output: '输出',
   waiting: '请求输入',
 };
-const symbols = { 本轮已结束: '✓', 本轮已中断: '■', 进行中: '◉', 待处理: '◇', 状态未知: '?' };
+const symbols = { 本轮已结束: '✓', 进行中: '◉', 待处理: '◇' };
 const number = (n) => (n == null ? '无用量记录' : n.toLocaleString('zh-CN'));
 const date = (iso) => (iso ? new Date(iso).toLocaleString('zh-CN', { hour12: false }) : '时间未知');
 function el(tag, text = '', cls = '') {
@@ -43,10 +43,7 @@ const cards = new Map(),
   groups = new Map(),
   columns = new Map();
 let chartSession = '',
-  unseen = false,
-  counterFrame = 0,
-  counterTarget,
-  displayedTotal;
+  unseen = false;
 let sessionList = [],
   detailData,
   listKey = '',
@@ -90,13 +87,15 @@ async function switchMode(next) {
   sessionList = [];
   detailData = null;
   closeHistory();
+  for (const c of cards.values()) clearTimeout(c.finishTimer);
   cards.clear();
   groups.clear();
   columns.clear();
   chartSession = '';
   unseen = false;
-  cancelAnimationFrame(counterFrame);
-  counterTarget = displayedTotal = undefined;
+  const running = counters.get($('total'));
+  if (running) cancelAnimationFrame(running.frame);
+  counters.delete($('total'));
   $('newTurn').hidden = $('noSessions').hidden = true;
   $('sessions').replaceChildren();
   $('events').replaceChildren();
@@ -113,11 +112,82 @@ async function switchMode(next) {
   await refresh();
 }
 function stateClass(state) {
-  return state === '进行中' ? 'running' : state === '待处理' ? 'waiting' : '';
+  return { 进行中: 'running', 待处理: 'waiting', 本轮已结束: 'ended' }[state] || '';
+}
+function visibleState(session) {
+  if (session.state === '进行中' || session.state === '本轮已结束') return session.state;
+  // Existing waiting events are requests for input, with no verified approval signal.
+  if (session.state === '待处理' && session.startedTurn) {
+    return session.startedTurn === session.endedTurn ? '本轮已结束' : '进行中';
+  }
+  return '';
 }
 function place(parent, node, index) {
   if (parent.children[index] !== node) parent.insertBefore(node, parent.children[index] || null);
 }
+let lastSnapshotAt = 0;
+function paintBadge(card, state, drawCheck = false) {
+  if (card.badgeState === state && !drawCheck) return;
+  card.badgeState = state;
+  card.state.className = 'badge ' + stateClass(state);
+  card.state.hidden = !state;
+  const icon = el('span', '', 'state-icon');
+  if (state === '本轮已结束') {
+    icon.classList.add('finished');
+    // Fixed geometry; all session text is inserted separately as text nodes.
+    icon.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8l3 3 7-7" pathLength="1"/></svg>';
+    if (drawCheck && !reducedMotion.matches) {
+      icon.querySelector('path').animate([{strokeDashoffset:1},{strokeDashoffset:0}], {duration:500});
+    }
+  } else if (state === '待处理') {
+    icon.textContent = symbols[state];
+  }
+  card.state.replaceChildren(icon, document.createTextNode(state));
+}
+
+function celebrate(card, effect) {
+  clearTimeout(card.effectTimer);
+  card.button.classList.remove('turn-start', 'turn-end');
+  void card.button.offsetWidth;
+  card.button.classList.add(effect);
+  card.effectTimer = setTimeout(() => card.button.classList.remove(effect), 1000);
+}
+
+function updateBadge(card, session, initialized) {
+  const prior = card.snapshot;
+  const started = session.startedTurn && (prior
+    ? session.startedTurn !== prior.startedTurn
+    : initialized && (mode === 'demo' || Date.parse(session.startedAt) >= lastSnapshotAt));
+  const ended = session.endedTurn && session.state === '本轮已结束' && (prior
+    ? session.endedTurn !== prior.endedTurn : started && session.endedTurn === session.startedTurn);
+  card.snapshot = session;
+  if (started && !reducedMotion.matches) {
+    clearTimeout(card.finishTimer);
+    card.finishTimer = 0;
+    card.startUntil = performance.now() + 1000;
+    paintBadge(card, '进行中');
+    celebrate(card, 'turn-start');
+    card.ring.animate([{boxShadow:'0 0 0 0 rgba(47,126,255,.9)'},
+      {boxShadow:'0 0 0 7px rgba(47,126,255,0)'}], {duration:500, iterations:2});
+    card.sweep.animate([{transform:'translateX(-105%)'}, {transform:'translateX(105%)'}],
+      {duration:950, easing:'ease-out'});
+  }
+  if (ended) {
+    const finish = () => {
+      card.finishTimer = 0;
+      if (card.snapshot.state === '本轮已结束') {
+        if (!reducedMotion.matches) celebrate(card, 'turn-end');
+        paintBadge(card, card.snapshot.state, true);
+      }
+    };
+    const delay = reducedMotion.matches ? 0 : (card.startUntil || 0) - performance.now();
+    if (delay > 0) card.finishTimer = setTimeout(finish, delay);
+    else finish();
+  } else if (!card.finishTimer || session.state !== '本轮已结束') {
+    paintBadge(card, visibleState(session));
+  }
+}
+
 function drawList() {
   const key = JSON.stringify([selected, sessionList]);
   if (key === listKey) return;
@@ -133,6 +203,7 @@ function drawList() {
   }
   for (const [id, c] of cards)
     if (!visible.has(id)) {
+      clearTimeout(c.finishTimer);
       c.button.remove();
       cards.delete(id);
     }
@@ -174,54 +245,50 @@ function drawList() {
           request: el('span', '', 'request'),
           state: el('span'),
           time: el('time'),
-          version: null,
+          snapshot: null,
+          ring: el('span','','start-ring'),
+          sweep: el('span','','start-sweep'),
         };
         const foot = el('span', '', 'taskfoot');
         foot.append(c.state, c.time);
-        button.append(c.title, c.request, foot);
+        const track = el('span','','sweep-track');
+        track.append(c.sweep);
+        button.append(c.title, c.request, foot, c.ring, track);
         cards.set(s.id, c);
       }
-      const version = [s.eventCount, s.time].join('/');
-      if (initialized && c.version !== version) {
-        c.button.classList.remove('flash');
-        void c.button.offsetWidth;
-        c.button.classList.add('flash');
-      }
-      c.version = version;
       c.button.classList.toggle('active', s.id === selected);
       c.button.setAttribute('aria-pressed', s.id === selected);
       c.title.textContent = s.title;
       c.button.title = s.title;
       c.request.textContent = s.latestRequest || '尚无用户要求';
-      c.state.className = 'badge ' + stateClass(s.state);
-      c.state.textContent = (symbols[s.state] || '?') + ' ' + s.state;
       c.time.textContent = date(s.time);
       c.time.dateTime = s.time;
       place(group, c.button, i + 1);
+      updateBadge(c, s, initialized);
     });
   }
   if (!sessionList.length) empty($('sessions'), '暂无任务');
 }
-function updateTotal(value, changedTask) {
-  if (!changedTask && counterTarget === value) return;
-  cancelAnimationFrame(counterFrame);
-  const start = displayedTotal;
-  counterTarget = value;
-  function write(n) {
-    displayedTotal = n;
-    $('total').textContent = number(n);
+const counters = new WeakMap();
+function showNumber(node, target, animate) {
+  const old = counters.get(node);
+  if (old?.target === target) return;
+  if (old) cancelAnimationFrame(old.frame);
+  const counter = {target, value: old?.value ?? 0, frame:0};
+  counters.set(node,counter);
+  const start = counter.value;
+  function write(value) {
+    counter.value = value;
+    node.textContent = value == null && node !== $('total') ? '无记录' : number(value);
   }
-  if (changedTask || value == null || start == null || reducedMotion.matches) {
-    write(value);
-    return;
-  }
+  if (!animate || reducedMotion.matches || target == null) { write(target); return; }
   const since = performance.now();
   function tick(now) {
-    const t = Math.min(1, (now - since) / 320);
-    write(Math.round(start + (value - start) * (1 - Math.pow(1 - t, 3))));
-    if (t < 1) counterFrame = requestAnimationFrame(tick);
+    const t = Math.min(1, (now - since) / 480);
+    write(Math.round(start + (target - start) * (1 - Math.pow(1-t,3))));
+    if (t<1) counter.frame = requestAnimationFrame(tick);
   }
-  counterFrame = requestAnimationFrame(tick);
+  tick(since);
 }
 function drawChart(j) {
   const changedTask = chartSession !== j.session.id;
@@ -231,7 +298,7 @@ function drawChart(j) {
     $('turns').replaceChildren();
   }
   chartSession = j.session.id;
-  updateTotal(j.session.tokens, changedTask);
+  showNumber($('total'), j.session.tokens, !changedTask && follow);
   const max = j.turns.reduce((m, t) => Math.max(m, t.tokens || 0), 1);
   const valid = new Set(j.turns.map((t) => t.id));
   for (const [id, c] of columns) {
@@ -260,11 +327,14 @@ function drawChart(j) {
     }
     const label = '第 ' + (i + 1) + ' 轮';
     c.round.textContent = c.option.textContent = label;
-    c.value.textContent = t.tokens == null ? '无记录' : number(t.tokens);
+    showNumber(c.value, t.tokens, !changedTask && follow);
     c.button.title = label + ' · ' + number(t.tokens);
     c.button.setAttribute('aria-pressed', t.id === turn);
     c.column.style.setProperty('--height', (82 * (t.tokens || 0)) / max + '%');
-    if (!changedTask && !c.measured && t.tokens != null) c.column.classList.add('grow');
+    if (!changedTask && follow && !c.measured && t.tokens > 0 && !reducedMotion.matches) {
+      c.column.animate([{height:'0px'}, {height:getComputedStyle(c.column).height}],
+        {duration:480, easing:'ease-out'});
+    }
     c.measured = t.tokens != null;
   });
   $('turns').value = turn;
@@ -293,6 +363,7 @@ async function refresh() {
       follow = true;
     }
     drawList();
+    lastSnapshotAt = Date.now();
     $('sync').textContent =
       mode === 'live'
         ? '● 本机读取 · 每 3 秒刷新' + (j.invalid ? ' · ' + j.invalid + ' 条读取异常' : '')
@@ -313,11 +384,12 @@ async function refresh() {
       $('chart').replaceChildren();
       $('turns').replaceChildren();
       $('newTurn').hidden = true;
-      cancelAnimationFrame(counterFrame);
-      counterTarget = displayedTotal = undefined;
+      const running = counters.get($('total'));
+      if (running) cancelAnimationFrame(running.frame);
+      counters.delete($('total'));
       $('action').textContent = '';
       $('title').textContent = mode === 'live' ? '尚未找到本机会话' : '暂无演示记录';
-      $('state').textContent = '状态未知';
+      $('state').hidden = true;
       $('total').textContent = '无用量记录';
       empty($('events'), '会话产生可读取事件后会显示在这里。');
     }
@@ -337,8 +409,12 @@ async function details() {
     key = ++view;
   const j = await api('detail', { session: id });
   if (id !== selected || epoch !== v || key !== view) return;
-  if (!follow && detailData?.session.id === id && j.turns.length > detailData.turns.length)
-    unseen = true;
+  if (!follow && detailData?.session.id === id) {
+    const old = new Map(detailData.turns.map(t => [t.id, t.tokens]));
+    for (const t of j.turns) {
+      if (t.id !== turn && (!old.has(t.id) || old.get(t.id) !== t.tokens)) unseen = t.id;
+    }
+  }
   detailData = j;
   if (follow || !j.turns.some((t) => t.id === turn)) turn = j.turns.at(-1)?.id || '';
   await renderDetail();
@@ -353,10 +429,13 @@ async function renderDetail() {
     $('title').textContent = s.title;
     $('title').title = s.title;
     $('crumb').textContent = s.project + '　/　当前任务';
-    $('state').textContent = (symbols[s.state] || '?') + ' ' + s.state;
+    const state = visibleState(s);
+    $('state').hidden = !state;
+    $('state').textContent = state ? symbols[state] + ' ' + state : '';
     $('action').textContent = (s.action === s.state ? '' : s.action + ' · ') + date(s.time);
-    $('state').className = stateClass(s.state);
+    $('state').className = stateClass(state);
     $('newTurn').hidden = !unseen;
+    if (unseen) $('newTurn').textContent = '第 ' + (j.turns.findIndex(t=>t.id===unseen)+1) + ' 轮已更新';
     drawChart(j);
   }
   const id = selected,
@@ -369,7 +448,14 @@ async function renderDetail() {
   if (key === eventKey) return;
   eventKey = key;
   const dest = $('events');
+  const turnKey = JSON.stringify([id, tid]);
+  const executionWasOpen =
+    dest.dataset.turn === turnKey && dest.querySelector('.execution-records')?.open;
+  dest.dataset.turn = turnKey;
   dest.replaceChildren();
+  const execution = el('details', '', 'execution-records');
+  execution.open = Boolean(executionWasOpen);
+  execution.append(el('summary', '执行记录'));
   for (const p of r.turn.parts) {
     const box = el('article', '', 'event ' + ({ command: 'cmd', output: 'out' }[p.kind] || ''));
     const h = el('h3', labels[p.kind] || p.kind);
@@ -383,19 +469,18 @@ async function renderDetail() {
     h.append(el('time', date(p.time)));
     box.append(h);
     const pre = el('pre', p.text, 'event-body');
-    if (p.text.length > 500 || p.kind === 'output') {
-      const d = el('details');
-      d.append(el('summary', p.text.split('\n')[0].slice(0, 85) || '展开原文'), pre);
-      box.append(d);
-    } else box.append(pre);
-    dest.append(box);
+    box.append(pre);
+    const parent = p.kind === 'user' || p.kind === 'assistant' ? dest : execution;
+    parent.append(box);
   }
+  if (execution.children.length > 1) dest.append(execution);
   if (!r.turn.parts.length) empty(dest, '本轮尚无可展示的消息。');
 }
 $('openSample').onclick = () => switchMode('demo');
 $('newTurn').onclick = () => {
-  const last = detailData?.turns.at(-1);
-  if (last) chooseTurn(last.id);
+  const target = unseen;
+  unseen = false;
+  if (target) chooseTurn(target);
 };
 $('turns').onchange = () => chooseTurn($('turns').value);
 $('live').onclick = () => switchMode('live');

@@ -72,6 +72,7 @@ final class TaskBoard {
         long offset;
         long modified;
         int invalid;
+        boolean excluded;
         Cursor(Path path) {
             session = new BoardSession(path.getFileName().toString());
         }
@@ -85,9 +86,15 @@ final class TaskBoard {
             return;
         }
         if (size < c.offset || (size == c.offset && modified != c.modified)) {
+            c.excluded = false;
             c.offset = 0;
             c.invalid = 0;
             c.session = new BoardSession(path.getFileName().toString());
+        }
+        if (c.excluded) {
+            c.offset = size;
+            c.modified = modified;
+            return;
         }
         try (FileChannel channel = FileChannel.open(path)) {
             channel.position(c.offset);
@@ -102,7 +109,15 @@ final class TaskBoard {
                     }
                     line.write(buffer, start, i - start);
                     try {
-                        parser.readEvent(line.toString(StandardCharsets.UTF_8)).ifPresent(c.session::apply);
+                        var event = parser.readEvent(line.toString(StandardCharsets.UTF_8));
+                        if (event.isPresent() && event.get().service().equals("guardian_review")) {
+                            c.excluded = true;
+                            c.session = null;
+                            c.offset = size;
+                            c.modified = modified;
+                            return;
+                        }
+                        event.ifPresent(c.session::apply);
                     } catch (ParseException ex) {
                         c.invalid++;
                     }
@@ -124,15 +139,22 @@ final class TaskBoard {
         List<DemoEvent> loaded = new ArrayList<>();
         try (Stream<Path> paths = Files.list(demos)) {
             for (Path p : paths.filter(f -> f.toString().endsWith(".jsonl")).sorted().toList()) {
+                List<DemoEvent> sourceEvents = new ArrayList<>();
                 try (BufferedReader lines = Files.newBufferedReader(p)) {
                     for (String line; (line = lines.readLine()) != null;) {
                         try {
-                            parser.readEvent(line).ifPresent(e -> loaded.add(new DemoEvent(p, e)));
+                            var event = parser.readEvent(line);
+                            if (event.isPresent() && event.get().service().equals("guardian_review")) {
+                                sourceEvents.clear();
+                                break;
+                            }
+                            event.ifPresent(e -> sourceEvents.add(new DemoEvent(p, e)));
                         } catch (ParseException ex) {
                             throw new IOException("离线样例无法解析", ex);
                         }
                     }
                 }
+                loaded.addAll(sourceEvents);
             }
         }
         loaded.sort(Comparator.comparing(e -> e.event().timestamp()));
@@ -174,6 +196,9 @@ final class TaskBoard {
                         refresh(path, cursor);
                     } catch (IOException ex) {
                         invalid++;
+                    }
+                    if (cursor.excluded) {
+                        continue;
                     }
                     invalid += cursor.invalid;
                     if (titles.containsKey(cursor.session.id)) {
