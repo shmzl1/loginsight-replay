@@ -1,0 +1,177 @@
+package org.loginsight.app;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.loginsight.api.ParsedEvent;
+
+/** A projection of one rollout file, in recorded order. */
+final class BoardSession {
+    final Map<String, Turn> turns = new LinkedHashMap<>();
+    String id;
+    String project = "项目未知";
+    String title = "";
+    String state = "状态未知";
+    String last = "";
+    String time = "";
+    Long total;
+    private Turn current;
+    private String pending = "";
+    private final java.util.Set<String> asynchronousQuestions = new java.util.HashSet<>();
+
+    BoardSession(String id) {
+        this.id = id;
+    }
+
+    static final class Turn {
+        final String id;
+        final String time;
+        final List<JSONObject> parts = new ArrayList<>();
+        final Long baseline;
+        Long usage;
+        boolean measured;
+        Turn(String id, String time, Long baseline) {
+            this.id = id;
+            this.time = time;
+            this.baseline = baseline;
+        }
+        JSONObject json(boolean details) {
+            JSONObject j = new JSONObject().put("id", id).put("time", time)
+                    .put("tokens", usage == null ? JSONObject.NULL : usage);
+            String name = parts.stream().filter(p -> p.getString("kind").equals("user"))
+                    .map(p -> p.getString("text")).findFirst().orElse("");
+            j.put("title", name.lines().findFirst().orElse("").strip());
+            if (details) {
+                j.put("parts", new JSONArray(parts));
+            }
+            return j;
+        }
+    }
+
+    void apply(ParsedEvent event) {
+        JSONObject f = new JSONObject(event.message());
+        String kind = event.service();
+        String timestamp = event.timestamp().toString();
+        if (kind.equals("session")) {
+            String path = f.optString("cwd").replace('\\', '/');
+            if (!path.isBlank()) {
+                project = path.substring(path.lastIndexOf('/') + 1);
+            }
+            if (!f.optString("id").isBlank()) {
+                id = f.getString("id");
+            }
+            return;
+        }
+        String turn = event.requestId();
+        if (turn.equals("-") && current != null) {
+            turn = current.id;
+        }
+        if (turn.equals("-")) {
+            return;
+        }
+        Turn t = turns.computeIfAbsent(turn, key -> new Turn(key, timestamp, total));
+        if (current == null || kind.equals("start") || kind.equals("context")) {
+            current = t;
+        }
+        time = timestamp;
+        switch (kind) {
+            case "context" -> { }
+            case "answers" -> {
+                for (Object key : f.getJSONArray("ids")) {
+                    asynchronousQuestions.remove(key.toString());
+                }
+            }
+            case "usage" -> {
+                if (f.has("total")) {
+                    long value = f.getLong("total");
+                    if (!t.measured && t.baseline != null && value >= t.baseline) {
+                        t.usage = value - t.baseline;
+                    }
+                    total = value;
+                }
+                if (f.has("turnTotal")) {
+                    t.measured = true;
+                    t.usage = f.getLong("turnTotal");
+                }
+            }
+            case "start", "end", "aborted" -> {
+                if (current == t) {
+                    state = switch (kind) {
+                        case "start" -> "进行中";
+                        case "end" -> "本轮已结束";
+                        default -> "本轮已中断";
+                    };
+                    pending = "";
+                    last = state;
+                }
+            }
+            default -> {
+                String text = f.optString("text");
+                if (kind.equals("user") && title.isBlank()) {
+                    title = text.lines().findFirst().orElse("").split("[。！？]", 2)[0].strip();
+                }
+                if (kind.equals("waiting")) {
+                    if (f.optBoolean("async")) {
+                        asynchronousQuestions.add(f.getString("call"));
+                    } else {
+                        pending = f.optString("call");
+                        state = "待处理";
+                    }
+                } else if (kind.equals("output") && !pending.isEmpty() && pending.equals(f.optString("call"))) {
+                    pending = "";
+                    state = "进行中";
+                }
+                add(t, kind.equals("execution") ? "command" : kind, text, timestamp);
+                if (kind.equals("execution")) {
+                    add(t, "output", f.optString("output"), timestamp);
+                }
+                last = switch (kind) {
+                    case "user" -> "收到用户要求";
+                    case "assistant" -> "Codex 回复";
+                    case "waiting" -> "请求用户输入";
+                    case "output" -> "收到工具输出";
+                    default -> "执行命令";
+                };
+            }
+        }
+    }
+
+    private static void add(Turn t, String kind, String text, String timestamp) {
+        if (!text.isEmpty()) {
+            t.parts.add(new JSONObject().put("kind", kind).put("text", text).put("time", timestamp));
+        }
+    }
+
+    JSONObject summary() {
+        return new JSONObject().put("id", id).put("title", title.isBlank() ? "未命名会话" : title)
+                .put("project", project).put("state", asynchronousQuestions.isEmpty() ? state : "待处理").put("time", time).put("action", last)
+                .put("tokens", total == null ? JSONObject.NULL : total).put("count", turns.size());
+    }
+
+    void search(String query, List<JSONObject> hits) {
+        int ordinal = 0;
+        for (Turn t : turns.values()) {
+            ordinal++;
+            int score = 0;
+            String excerpt = "";
+            for (JSONObject p : t.parts) {
+                String value = p.getString("text");
+                int i = value.toLowerCase(Locale.ROOT).indexOf(query);
+                if (i >= 0) {
+                    score++;
+                    if (excerpt.isEmpty() || p.getString("kind").equals("user")) {
+                        excerpt = value.substring(Math.max(0, i - 40), Math.min(value.length(), i + query.length() + 100));
+                    }
+                }
+            }
+            if (score > 0) {
+                hits.add(new JSONObject().put("session", id).put("turn", t.id).put("project", project)
+                        .put("ordinal", ordinal).put("title", title).put("time", t.time).put("excerpt", excerpt).put("score", score));
+            }
+        }
+    }
+}

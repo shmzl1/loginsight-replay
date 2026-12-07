@@ -1,6 +1,6 @@
 # 本地回放台
 
-在仓库根目录执行 `mvn -B -ntp clean verify`。启动后打开终端显示的本地地址，默认是 `http://127.0.0.1:8080`。
+在仓库根目录执行 `mvn -B -ntp clean verify`。启动后在首页选择“应用故障回放”（/replay），或在看板中使用实时与离线入口；终端显示服务地址，默认是 `http://127.0.0.1:8080`。
 
 | 模式 | Windows PowerShell | macOS / Linux |
 | --- | --- | --- |

@@ -1,6 +1,24 @@
-# LogInsight 应用故障回放台
+# LogInsight · Codex 任务看板
 
-开源软件生态与开发技术 · 四人课程项目。开发者遇到校园选课失败时，先从入口日志定位失败请求，再补入名额服务日志，按 requestId 回放调用经过并核对原文。[GitHub 仓库](https://github.com/shmzl1/loginsight-replay) · [系统设计](docs/DESIGN.docx)
+第 15 组课程项目。新版在原 Java 本地服务中增加 Codex 会话读取、轮次用量、历史搜索与上下文导出。首页为任务看板，右上角“应用故障回放”进入原文本和 JSONL 界面。[系统设计](docs/DESIGN.docx) · [原仓库](https://github.com/shmzl1/loginsight-replay)
+
+## 启动本地看板
+
+解压候选包，在 `release/loginsight-board/` 下运行 `.\app\replay.cmd`（macOS/Linux 使用 `sh app/replay.sh`）。需要 Java 17；浏览器打开终端所示回环地址。断网演示直接打开 `http://127.0.0.1:8080/?mode=demo`，无需启动 Codex、登录、构建或导入。实时入口为同一地址的 `/`。构建与启动均从源码根目录执行时，先运行 `mvn -B -ntp clean verify`；发行目录已附构建产物。
+
+**实时看板。** 每 3 秒检查 CODEX_HOME/sessions，未设置时读取用户主目录的 .codex/sessions。服务仅监听 127.0.0.1，按完整 UTF-8 行增量读取，保留未写完的最后一行。项目取自 cwd 的末级目录，会话标题优先取 session_index.jsonl，否则取首条可见用户要求。历史检索覆盖当前已读入的其他会话，按命中内容块数量和时间排序，最多显示 100 个匹配轮次。搜索面板可查看来源、加选相邻轮、取消单段，然后复制或下载完整 Markdown。原始记录只在本机读取。
+
+**状态与计量。** task_started 表示本轮开始，task_complete 只表示本轮结束。仅在看到明确的用户输入请求时显示待处理；未观察到可可靠核对的通用审批或整个任务完成字段。Codex 0.174.0-alpha.17 的 token_usage_record 含响应、轮次和会话快照，直接读取 turn_token_usage / thread_token_usage 的 total_tokens。兼容 token_count 的累计快照；仅在有上一轮累计基线时计算差值。镜像快照不会累加，缓存输入计数不另加。无字段时显示无用量记录。本版面向该结构的本地 rollout，不读取归档或远端会话，不显示内部推理。大型会话首次索引需等待。
+
+**两分钟演示。** 选择离线演示，选中「整理发布验收清单」，播放至命令与第二轮用量出现。查看 60,527 个累计 Token，点击第一轮再返回第二轮。点「查历史」，键入「筛选」，选 list-lab 的第一轮。加选下一轮，预览命令和 OPEN 输出；复制到空白底稿后导出 Markdown 对照。重置会恢复同一组真实事件。三份公开样例来自独立干净工程。[来源与人工核对值](samples/codex/README.md)
+
+## 新版增量与验证
+
+本分支由 A 使用 AI 辅助开发，在原工程上增加 plugins/codex、Java 看板查询和网页；原四人的 v0.1.0 贡献记录保留如下。建议由队友在候选 PR 上复核解析、计量和复制边界，实际结果以 GitHub Review 为准。
+
+独立插件构建顺序为 `mvn -pl api -am install`、`mvn -f plugins/codex/pom.xml clean package`。插件通过原 LogParser SPI 注册 codex 格式，使用 SelectiveLogParser 扩展读取可展示记录，app 的 runtime 依赖负责将独立 JAR 带入发行目录。原 JSONL JAR 仍可通过第二个启动参数启停。
+
+本地 Python 回归为 `python app/tests/replay_e2e.py` 和 `python app/tests/board_e2e.py`。浏览器回归为 `node app/tests/board_browser.cjs`，仅开发测试需要 Node、Playwright 和浏览器（Windows 使用 Edge）；CI 安装方式见工作流。断网发行物无需这些测试工具。界面字体子集及其 SIL OFL 许可随包提供。设计参考 Plane 的工作项层次与 AFFiNE 的工作空间导航，页面和交互在本仓库自行实现。
 
 ## 团队分工与开工入口
 
@@ -19,15 +37,15 @@
 
 课程允许 2—4 人。本组四人聚焦一个核心场景、一种 SPI 机制和一个独立扩展，四个 Issue 对应本组分工。
 
-## 快速开始
+## 兼容入口 · 应用故障回放
 
-第 15 组 · v0.1.0。发行目录 `release/loginsight-0.1.0/` 内含应用、运行依赖、插件、启动器和样例。安装 Java 17，将 java 加入 PATH，在该目录下打开 PowerShell：
+兼容 v0.1.0。当前发行目录 `release/loginsight-board/` 内含应用、运行依赖、插件、启动器和样例。安装 Java 17，将 java 加入 PATH，在该目录下打开 PowerShell：
 
 ```powershell
 .\app\replay.cmd
 ```
 
-浏览器打开终端显示的地址（默认 http://127.0.0.1:8080），导入 samples/campus.txt。停止进程后，按下方插件命令重启并重新导入两份日志。macOS/Linux 可从同一目录运行 `sh app/replay.sh`，参数相同。
+浏览器打开终端显示的地址（默认 http://127.0.0.1:8080），点右上角「应用故障回放」进入 /replay，导入 samples/campus.txt。停止进程后，按下方插件命令重启并重新导入两份日志。macOS/Linux 可从同一目录运行 `sh app/replay.sh`，参数相同。
 
 从源码构建时，在仓库根目录使用 JDK 17、Maven 3.9 与 Python 3：
 
@@ -104,4 +122,4 @@ A 的故障注入示例：在临时副本将 ParserRegistry 的重名判断由 >
 
 采用 [MIT](LICENSE)，便于教学复用及独立编写插件，分发时保留版权与许可声明。JUnit 5（EPL-2.0）用于测试，Maven 插件（Apache-2.0）用于构建，Checkstyle（LGPL-2.1-or-later）用于检查。发行物附项目 LICENSE 和 org.json 20260814 的 Public Domain 声明。
 
-本期采用小文件、内存分析和本地网页，范围以带 requestId 的 UTF-8 日志为限。实时采集、数据库、登录、云部署和热加载均超出范围。发行物摘要、Tag 目标和解压验收入口见交付包的 release/RELEASE.md。
+故障回放入口采用小文件、内存分析和带 requestId 的 UTF-8 日志。看板在本地轮询 Codex 记录。两者均无需数据库、登录或云服务。发行物摘要、Tag 目标和解压验收入口见交付包的 release/RELEASE.md。

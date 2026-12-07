@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Codex 任务看板 · LogInsight</title>
+    <link rel="stylesheet" href="/board.css" />
+    <script type="module" src="/board.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand"><b class="mark">L</b> LogInsight</div>
+      <span class="divider">/</span><strong>Codex 任务看板</strong
+      ><a href="/replay">应用故障回放 ↗</a>
+    </header>
+    <div class="shell">
+      <aside class="rail">
+        <h2>工作空间</h2>
+        <nav>
+          <button id="live" aria-pressed="true">◉　实时看板</button
+          ><button id="demo" aria-pressed="false">▷　离线演示</button>
+        </nav>
+        <div class="rail-title">
+          <h2>项目与会话</h2>
+          <span id="count"></span>
+        </div>
+        <div id="sessions"></div>
+        <footer id="sync" role="status">正在读取本地记录…</footer>
+      </aside>
+      <main>
+        <div class="top">
+          <div>
+            <div class="eyebrow" id="crumb">任务详情</div>
+            <h1 id="title">正在载入任务</h1>
+          </div>
+          <button id="history" class="primary">⌕　查历史</button>
+        </div>
+        <div id="replaybar" hidden>
+          <b>▷ 离线回放</b><span id="progress"></span><button id="play">播放</button
+          ><button id="reset">重新开始</button>
+        </div>
+        <div class="meta">
+          <span id="state" class="pill"></span><span id="action"></span
+          ><span class="goal-note">任务完成情况未知</span>
+        </div>
+        <section class="usage">
+          <div class="usage-head">
+            <div>
+              <h2>Token 用量</h2>
+              <strong id="total">—</strong>
+            </div>
+            <span class="muted">按轮次 · Token</span>
+          </div>
+          <div id="chart"></div>
+        </section>
+        <div class="section-head">
+          <h2>事件时间线</h2>
+          <select id="turns" aria-label="选择轮次"></select>
+        </div>
+        <div id="events"></div>
+      </main>
+      <aside id="drawer" hidden aria-label="历史搜索与上下文">
+        <div class="draw-title">
+          <h2>查历史</h2>
+          <button id="close" aria-label="关闭历史">×</button>
+        </div>
+        <div class="search">
+          <label for="query">搜索其他会话</label
+          ><input type="search" id="query" placeholder="搜索要求、回复、命令或输出" />
+        </div>
+        <div id="scroll">
+          <div id="results"></div>
+          <div id="selection" hidden>
+            <button id="back">← 返回结果</button>
+            <div id="origin"></div>
+            <div id="choices"></div>
+            <h3>上下文预览</h3>
+            <pre id="preview"></pre>
+          </div>
+        </div>
+        <div id="exports" hidden>
+          <output id="feedback"></output>
+          <div>
+            <button id="copy" class="primary">复制上下文</button
+            ><button id="download">导出 Markdown</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </body>
+</html>

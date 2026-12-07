@@ -9,3 +9,6 @@ target/
 ~$*.docx
 release/
 .tools/
+
+__pycache__/
+*.pyc
