@@ -5,7 +5,7 @@
 | 模式 | Windows PowerShell | macOS / Linux |
 | --- | --- | --- |
 | 基础文本 | `./app/replay.cmd` | `sh app/replay.sh` |
-| 启用 JSONL | `./app/replay.cmd 8080 plugins/jsonl/target/loginsight-jsonl-0.1.0-SNAPSHOT.jar` | `sh app/replay.sh 8080 plugins/jsonl/target/loginsight-jsonl-0.1.0-SNAPSHOT.jar` |
+| 启用 JSONL | `./app/replay.cmd 8080 plugins/jsonl/target/loginsight-jsonl-0.3.0.jar` | `sh app/replay.sh 8080 plugins/jsonl/target/loginsight-jsonl-0.3.0.jar` |
 
 启动器会自动定位 `app/target` 下的应用 JAR 与 `lib/`，升级版本后不需要改脚本；找不到产物时直接提示先构建。
 

@@ -12,13 +12,13 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app" / "target"
-PLUGIN = ROOT / "plugins" / "jsonl" / "target" / "loginsight-jsonl-0.1.0-SNAPSHOT.jar"
+PLUGIN = ROOT / "plugins" / "jsonl" / "target" / "loginsight-jsonl-0.3.0.jar"
 MINUTE = "2026-05-12T08:00:00Z"
 
 
 @contextmanager
 def server(plugin=None):
-    classpath = os.pathsep.join([str(APP / "loginsight-app-0.1.0-SNAPSHOT.jar"), str(APP / "lib" / "*")])
+    classpath = os.pathsep.join([str(APP / "loginsight-app-0.3.0.jar"), str(APP / "lib" / "*")])
     command = ["java", "-cp", classpath, "org.loginsight.app.ReplayServer", "0"]
     if plugin:
         command.append(str(plugin))

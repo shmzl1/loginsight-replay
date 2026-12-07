@@ -4,8 +4,8 @@ Codex 本地任务看板
 
 ## 下载、解压、启动
 
-1. **下载** `CodexTrace-本地看板.zip`，准备 Java 17 或更新版本。
-2. **解压整个 ZIP**，打开其中的 `CodexTrace` 目录，在这里打开 PowerShell。
+1. **下载** `15组_CodexTrace.zip`，准备 Java 17 或更新版本。
+2. **解压整个 ZIP**，打开其中的 `15组_CodexTrace/release/CodexTrace` 目录，在这里打开 PowerShell。
 3. **启动** `.\app\replay.cmd`，用浏览器打开终端打印的回环地址。发行包已包含应用、运行依赖、字体、SPI 插件和验收专用样例；运行时无需 Maven、Node 或 Python。
 
 缺少 Codex 记录时，页面显示查找的目录，可点「打开本地样例」。想直接演示，可打开同一地址的 `/?mode=demo`。停止服务在终端按 Ctrl+C。
@@ -16,7 +16,7 @@ Codex 本地任务看板
 | 自行选择空闲端口 | `.\app\replay.cmd 0` |
 | 自定义已有会话目录（支持空格） | `.\app\replay.cmd --sessions "$HOME\我的 Codex 记录\sessions"` |
 | 指定端口和目录 | `.\app\replay.cmd 8090 --sessions "$HOME\我的 Codex 记录\sessions"` |
-| 启用兼容 JSONL 故障回放 | `.\app\replay.cmd 8081 plugins/jsonl/target/loginsight-jsonl-0.1.0-SNAPSHOT.jar` |
+| 启用兼容 JSONL 故障回放 | `.\app\replay.cmd 8081 plugins/jsonl/target/loginsight-jsonl-0.3.0.jar` |
 
 会话目录优先级为 `--sessions`、`CODEX_HOME/sessions`、当前用户主目录的 `.codex/sessions`。应用只读会话，监听 `127.0.0.1`。启动脚本按自身位置寻找运行包和离线数据。源码开发时先在仓库根目录执行 `mvn -B -ntp package`。可在 VS Code 集成终端启动后继续侧栏会话；若终端已设置 `CODEXTRACE_SESSION_ID`，实时模式仅显示指定会话。[工程仓库](https://github.com/shmzl1/loginsight-replay)
 
@@ -28,7 +28,7 @@ Codex 本地任务看板
 
 ## 版本与验证
 
-课堂正式版 v0.2.0 对应 main 提交 `aea6f1293d3ee9f27cabf0513ba768609d6b4ade`。[正式版 CI](https://github.com/shmzl1/loginsight-replay/actions/runs/47787270375)。本次展示名和插件实机验收属于后续工作区改动。
+课堂正式版 v0.2.0 对应 main 提交 `aea6f1293d3ee9f27cabf0513ba768609d6b4ade`。[正式版 CI](https://github.com/shmzl1/loginsight-replay/actions/runs/47787270375)。本次 v0.3.0 交付 CodexTrace 看板与可移植发行目录，最终提交和制品摘要见包内 release/RELEASE.md。
 
 本分支由 A 使用 AI 辅助开发，在原工程上增加 plugins/codex、Java 看板查询和网页；原四人的 v0.1.0 贡献记录保留如下。历史 #12 已先进入看板分支、#11 随后合入 main；实际审查以 GitHub 上已有记录为准。
 
@@ -55,7 +55,7 @@ Codex 本地任务看板
 
 ## 兼容入口 · 应用故障回放
 
-兼容 v0.1.0。当前发行目录 `release/loginsight-board/` 内含应用、运行依赖、插件、启动器和样例。安装 Java 17，将 java 加入 PATH，在该目录下打开 PowerShell：
+兼容 v0.1.0。当前发行目录 `release/CodexTrace/` 内含应用、运行依赖、插件、启动器和样例。安装 Java 17，将 java 加入 PATH，在该目录下打开 PowerShell：
 
 ```powershell
 .\app\replay.cmd
@@ -118,7 +118,7 @@ B 提供下列三组查询结果，D 将它们用于图表、请求选择和原�
 在仓库根目录运行 `mvn -pl api -am install` 安装公开 API 和父 POM，再执行 `mvn -f plugins/jsonl/pom.xml clean package`。插件通过 `META-INF/services/org.loginsight.api.LogParser` 注册。它是薄 JAR，运行时复用宿主提供的 API 和 org.json。Windows 启用命令如下：
 
 ```powershell
-.\app\replay.cmd 8080 plugins/jsonl/target/loginsight-jsonl-0.1.0-SNAPSHOT.jar
+.\app\replay.cmd 8080 plugins/jsonl/target/loginsight-jsonl-0.3.0.jar
 ```
 
 省略插件参数并重启即可停用，重启后重新导入样例，无需修改或重打包宿主。单次导入的 UTF-8 JSON 请求上限为 8 MiB。文本解析器按行报告错误，调用者可以继续送入下一行。网页选择整文件提交：任一行解析失败时显示文件和物理行号，丢弃该文件已暂存的事件，保留先前成功导入的文件。`ReplayServer.importFile` 负责按格式分派、来源标识、文件名、行号和原文，使用 B 的 `ReplayRecord` 存储，页面调用 B 的分析结果。
