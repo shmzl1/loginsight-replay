@@ -141,7 +141,7 @@ async function run() {
     await page.locator('.choices > label input:not(:checked)').check();
     await pause(3500);
     const firstPart = page.locator('.choices details input').first();
-    await page.locator('.choices > details > summary').first().click();
+    if (!(await firstPart.isVisible())) await page.locator('.choices > details > summary').first().click();
     const before = await page.locator('#preview').textContent();
     await firstPart.uncheck();
     assert.notEqual(await page.locator('#preview').textContent(), before);

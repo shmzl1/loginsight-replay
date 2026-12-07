@@ -38,6 +38,15 @@ let epoch = 0,
   choiceSeq = 0,
   loading = false,
   replayTimer;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const cards = new Map(),
+  groups = new Map(),
+  columns = new Map();
+let chartSession = '',
+  unseen = false,
+  counterFrame = 0,
+  counterTarget,
+  displayedTotal;
 let sessionList = [],
   detailData,
   listKey = '',
@@ -81,6 +90,14 @@ async function switchMode(next) {
   sessionList = [];
   detailData = null;
   closeHistory();
+  cards.clear();
+  groups.clear();
+  columns.clear();
+  chartSession = '';
+  unseen = false;
+  cancelAnimationFrame(counterFrame);
+  counterTarget = displayedTotal = undefined;
+  $('newTurn').hidden = $('noSessions').hidden = true;
   $('sessions').replaceChildren();
   $('events').replaceChildren();
   $('chart').replaceChildren();
@@ -95,53 +112,163 @@ async function switchMode(next) {
   $('replaybar').hidden = mode !== 'demo';
   await refresh();
 }
+function stateClass(state) {
+  return state === '进行中' ? 'running' : state === '待处理' ? 'waiting' : '';
+}
+function place(parent, node, index) {
+  if (parent.children[index] !== node) parent.insertBefore(node, parent.children[index] || null);
+}
 function drawList() {
   const key = JSON.stringify([selected, sessionList]);
   if (key === listKey) return;
+  const initialized = Boolean(listKey);
   listKey = key;
-  const node = $('sessions');
-  node.replaceChildren();
   $('count').textContent = sessionList.length + ' 项';
-  const groups = new Map();
+  const order = new Map(),
+    visible = new Set();
   for (const s of sessionList) {
-    if (!groups.has(s.project)) groups.set(s.project, []);
-    groups.get(s.project).push(s);
+    if (!order.has(s.project)) order.set(s.project, []);
+    order.get(s.project).push(s);
+    visible.add(s.id);
   }
-  for (const [name, rows] of groups) {
-    node.append(el('h3', name, 'project'));
-    for (const s of rows) {
-      const b = btn(
-        '',
-        async () => {
-          if (selected === s.id) return;
-          selected = s.id;
-          turn = '';
-          follow = true;
-          closeHistory();
-          drawList();
-          await details();
-        },
-        'task' + (s.id === selected ? ' active' : ''),
-      );
-      b.title = s.title;
-      b.append(el('span', s.title, 'taskname'));
-      b.append(el('span', s.action, 'task-action'));
-      const foot = el('span', '', 'taskfoot');
-      foot.append(
-        el('span', (symbols[s.state] || '?') + ' ' + s.state),
-        el('span', s.tokens == null ? '无用量记录' : number(s.tokens) + ' Token'),
-      );
-      b.append(foot);
-      const amount = el('meter');
-      amount.className = 'compare';
-      amount.max = Math.max(1, ...sessionList.map((x) => x.tokens || 0));
-      amount.value = s.tokens || 0;
-      amount.title = '会话累计 ' + number(s.tokens);
-      b.append(amount);
-      node.append(b);
+  for (const [id, c] of cards)
+    if (!visible.has(id)) {
+      c.button.remove();
+      cards.delete(id);
+    }
+  for (const [name, g] of groups)
+    if (!order.has(name)) {
+      g.remove();
+      groups.delete(name);
+    }
+  $('sessions').querySelector('.empty')?.remove();
+  let groupIndex = 0;
+  for (const [name, rows] of order) {
+    let group = groups.get(name);
+    if (!group) {
+      group = el('section');
+      group.append(el('h3', name, 'project'));
+      groups.set(name, group);
+    }
+    place($('sessions'), group, groupIndex++);
+    rows.forEach((s, i) => {
+      let c = cards.get(s.id);
+      if (!c) {
+        const button = btn(
+          '',
+          async () => {
+            if (selected === s.id) return;
+            selected = s.id;
+            turn = '';
+            follow = true;
+            unseen = false;
+            closeHistory();
+            drawList();
+            await details();
+          },
+          'task',
+        );
+        c = {
+          button,
+          title: el('span', '', 'taskname'),
+          request: el('span', '', 'request'),
+          state: el('span'),
+          time: el('time'),
+          version: null,
+        };
+        const foot = el('span', '', 'taskfoot');
+        foot.append(c.state, c.time);
+        button.append(c.title, c.request, foot);
+        cards.set(s.id, c);
+      }
+      const version = [s.eventCount, s.time].join('/');
+      if (initialized && c.version !== version) {
+        c.button.classList.remove('flash');
+        void c.button.offsetWidth;
+        c.button.classList.add('flash');
+      }
+      c.version = version;
+      c.button.classList.toggle('active', s.id === selected);
+      c.button.setAttribute('aria-pressed', s.id === selected);
+      c.title.textContent = s.title;
+      c.button.title = s.title;
+      c.request.textContent = s.latestRequest || '尚无用户要求';
+      c.state.className = 'badge ' + stateClass(s.state);
+      c.state.textContent = (symbols[s.state] || '?') + ' ' + s.state;
+      c.time.textContent = date(s.time);
+      c.time.dateTime = s.time;
+      place(group, c.button, i + 1);
+    });
+  }
+  if (!sessionList.length) empty($('sessions'), '暂无任务');
+}
+function updateTotal(value, changedTask) {
+  if (!changedTask && counterTarget === value) return;
+  cancelAnimationFrame(counterFrame);
+  const start = displayedTotal;
+  counterTarget = value;
+  function write(n) {
+    displayedTotal = n;
+    $('total').textContent = number(n);
+  }
+  if (changedTask || value == null || start == null || reducedMotion.matches) {
+    write(value);
+    return;
+  }
+  const since = performance.now();
+  function tick(now) {
+    const t = Math.min(1, (now - since) / 320);
+    write(Math.round(start + (value - start) * (1 - Math.pow(1 - t, 3))));
+    if (t < 1) counterFrame = requestAnimationFrame(tick);
+  }
+  counterFrame = requestAnimationFrame(tick);
+}
+function drawChart(j) {
+  const changedTask = chartSession !== j.session.id;
+  if (changedTask) {
+    columns.clear();
+    $('chart').replaceChildren();
+    $('turns').replaceChildren();
+  }
+  chartSession = j.session.id;
+  updateTotal(j.session.tokens, changedTask);
+  const max = j.turns.reduce((m, t) => Math.max(m, t.tokens || 0), 1);
+  const valid = new Set(j.turns.map((t) => t.id));
+  for (const [id, c] of columns) {
+    if (!valid.has(id)) {
+      c.button.remove();
+      c.option.remove();
+      columns.delete(id);
     }
   }
-  if (!sessionList.length) empty(node, '暂无可读取的会话');
+  j.turns.forEach((t, i) => {
+    let c = columns.get(t.id);
+    if (!c) {
+      const button = btn('', () => chooseTurn(t.id), 'bar');
+      const plot = el('span', '', 'plot'),
+        column = el('span', '', 'column'),
+        value = el('strong'),
+        round = el('span', '', 'round');
+      column.append(value);
+      plot.append(column);
+      button.append(plot, round);
+      const option = new Option('', t.id);
+      c = { button, column, value, round, option, measured: false };
+      columns.set(t.id, c);
+      $('chart').append(button);
+      $('turns').add(option);
+    }
+    const label = '第 ' + (i + 1) + ' 轮';
+    c.round.textContent = c.option.textContent = label;
+    c.value.textContent = t.tokens == null ? '无记录' : number(t.tokens);
+    c.button.title = label + ' · ' + number(t.tokens);
+    c.button.setAttribute('aria-pressed', t.id === turn);
+    c.column.style.setProperty('--height', (82 * (t.tokens || 0)) / max + '%');
+    if (!changedTask && !c.measured && t.tokens != null) c.column.classList.add('grow');
+    c.measured = t.tokens != null;
+  });
+  $('turns').value = turn;
+  if (changedTask && follow) $('chart').scrollLeft = $('chart').scrollWidth;
 }
 async function refresh() {
   const version = epoch,
@@ -156,6 +283,8 @@ async function refresh() {
       $('progress').textContent = step + ' / ' + limit + ' 个事件';
       $('play').disabled = !limit || step >= limit;
     }
+    $('noSessions').hidden = j.sessions.length > 0 || mode !== 'live';
+    $('looked').textContent = j.searchedDirectory ? '已查找：' + j.searchedDirectory : '';
     sessionList = j.sessions;
     if (!sessionList.some((s) => s.id === selected)) {
       const preferred = new URLSearchParams(location.search).get('session');
@@ -177,6 +306,16 @@ async function refresh() {
       )
         await details();
     } else {
+      detailData = null;
+      detailKey = eventKey = '';
+      chartSession = '';
+      columns.clear();
+      $('chart').replaceChildren();
+      $('turns').replaceChildren();
+      $('newTurn').hidden = true;
+      cancelAnimationFrame(counterFrame);
+      counterTarget = displayedTotal = undefined;
+      $('action').textContent = '';
       $('title').textContent = mode === 'live' ? '尚未找到本机会话' : '暂无演示记录';
       $('state').textContent = '状态未知';
       $('total').textContent = '无用量记录';
@@ -188,7 +327,8 @@ async function refresh() {
 }
 function chooseTurn(id) {
   turn = id;
-  follow = false;
+  follow = id === detailData?.turns.at(-1)?.id;
+  if (follow) unseen = false;
   renderDetail(true);
 }
 async function details() {
@@ -197,6 +337,8 @@ async function details() {
     key = ++view;
   const j = await api('detail', { session: id });
   if (id !== selected || epoch !== v || key !== view) return;
+  if (!follow && detailData?.session.id === id && j.turns.length > detailData.turns.length)
+    unseen = true;
   detailData = j;
   if (follow || !j.turns.some((t) => t.id === turn)) turn = j.turns.at(-1)?.id || '';
   await renderDetail();
@@ -213,24 +355,9 @@ async function renderDetail() {
     $('crumb').textContent = s.project + '　/　当前任务';
     $('state').textContent = (symbols[s.state] || '?') + ' ' + s.state;
     $('action').textContent = (s.action === s.state ? '' : s.action + ' · ') + date(s.time);
-    $('total').textContent = number(s.tokens);
-    const chart = $('chart'),
-      select = $('turns');
-    chart.replaceChildren();
-    select.replaceChildren();
-    const max = Math.max(1, ...j.turns.map((t) => t.tokens || 0));
-    j.turns.forEach((t, i) => {
-      select.add(new Option('第 ' + (i + 1) + ' 轮', t.id));
-      const b = btn('', () => chooseTurn(t.id), 'bar');
-      b.setAttribute('aria-pressed', t.id === turn);
-      b.title = '第 ' + (i + 1) + ' 轮 · ' + number(t.tokens);
-      const bar = el('meter');
-      bar.max = max;
-      bar.value = t.tokens || 0;
-      b.append(bar, el('span', i + 1 + ' 轮 · ' + number(t.tokens)));
-      chart.append(b);
-    });
-    select.value = turn;
+    $('state').className = stateClass(s.state);
+    $('newTurn').hidden = !unseen;
+    drawChart(j);
   }
   const id = selected,
     tid = turn,
@@ -265,6 +392,11 @@ async function renderDetail() {
   }
   if (!r.turn.parts.length) empty(dest, '本轮尚无可展示的消息。');
 }
+$('openSample').onclick = () => switchMode('demo');
+$('newTurn').onclick = () => {
+  const last = detailData?.turns.at(-1);
+  if (last) chooseTurn(last.id);
+};
 $('turns').onchange = () => chooseTurn($('turns').value);
 $('live').onclick = () => switchMode('live');
 $('demo').onclick = () => switchMode('demo');
@@ -321,7 +453,14 @@ function highlight(parent, text, q) {
   );
 }
 let debounce;
+$('query').onfocus = () => {
+  if ($('drawer').hidden) {
+    $('drawer').hidden = false;
+    search();
+  }
+};
 $('query').oninput = () => {
+  $('drawer').hidden = false;
   searchSeq++;
   choiceSeq++;
   clearTimeout(debounce);
@@ -445,7 +584,21 @@ async function openHit(hit) {
     choices.append(group);
   }
   preview();
-  $('scroll').scrollTop = 0;
+  const matched = $('choices').children[neighbors.findIndex((t) => t.id === hit.turn)];
+  const original = matched.querySelector('details');
+  original.open = true;
+  const keyword = $('query').value.trim();
+  for (const raw of original.querySelectorAll('details')) {
+    const pre = raw.querySelector('pre');
+    const text = pre.textContent;
+    if (text.toLocaleLowerCase().includes(keyword.toLocaleLowerCase())) {
+      raw.open = true;
+      pre.replaceChildren();
+      highlight(pre, text, keyword);
+      break;
+    }
+  }
+  matched.scrollIntoView({ block: 'nearest' });
 }
 function preview() {
   const c = context;

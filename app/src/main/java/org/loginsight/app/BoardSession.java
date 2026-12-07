@@ -17,6 +17,8 @@ final class BoardSession {
     String title = "";
     String state = "状态未知";
     String last = "";
+    String latestRequest = "";
+    long eventCount;
     String time = "";
     Long total;
     private Turn current;
@@ -78,6 +80,7 @@ final class BoardSession {
             current = t;
         }
         time = timestamp;
+        eventCount++;
         switch (kind) {
             case "context" -> { }
             case "answers" -> {
@@ -111,6 +114,9 @@ final class BoardSession {
             }
             default -> {
                 String text = f.optString("text");
+                if (kind.equals("user")) {
+                    latestRequest = text.strip();
+                }
                 if (kind.equals("user") && title.isBlank()) {
                     title = text.lines().findFirst().orElse("").split("[。！？]", 2)[0].strip();
                 }
@@ -149,7 +155,8 @@ final class BoardSession {
     JSONObject summary() {
         return new JSONObject().put("id", id).put("title", title.isBlank() ? "未命名会话" : title)
                 .put("project", project).put("state", asynchronousQuestions.isEmpty() ? state : "待处理").put("time", time).put("action", last)
-                .put("tokens", total == null ? JSONObject.NULL : total).put("count", turns.size());
+                .put("latestRequest", latestRequest.substring(0, Math.min(240, latestRequest.length())))
+                .put("eventCount", eventCount).put("tokens", total == null ? JSONObject.NULL : total).put("count", turns.size());
     }
 
     void search(String query, List<JSONObject> hits) {
@@ -164,7 +171,16 @@ final class BoardSession {
                 if (i >= 0) {
                     score++;
                     if (excerpt.isEmpty() || p.getString("kind").equals("user")) {
-                        excerpt = value.substring(Math.max(0, i - 40), Math.min(value.length(), i + query.length() + 100));
+                        int start = i;
+                        int end = i + query.length();
+                        String breaks = "。！？!?\r\n";
+                        while (start > 0 && breaks.indexOf(value.charAt(start - 1)) < 0) {
+                            start--;
+                        }
+                        while (end < value.length() && breaks.indexOf(value.charAt(end)) < 0) {
+                            end++;
+                        }
+                        excerpt = value.substring(start, Math.min(value.length(), end + 1)).strip();
                     }
                 }
             }

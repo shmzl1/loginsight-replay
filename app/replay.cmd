@@ -2,9 +2,10 @@
 setlocal
 set "app_dir=%~dp0"
 set "app_jar="
-for %%j in ("%app_dir%target\loginsight-app-*.jar") do set "app_jar=%%~fj"
+for %%j in ("%app_dir%target\loginsight-app-*.jar") do if exist "%%~fj" set "app_jar=%%~fj"
 if not defined app_jar (
-  echo Build the app first: mvn -B -ntp clean verify 1>&2
+  echo Missing application JAR. Please extract the complete CodexTrace ZIP. 1>&2
   exit /b 1
 )
-java -cp "%app_jar%;%app_dir%target\lib\*" org.loginsight.app.ReplayServer %*
+where java.exe >nul 2>nul || (echo Java 17 or newer is required. 1>&2 & exit /b 1)
+java "-Dloginsight.demo=%app_dir%..\samples\codex" -cp "%app_jar%;%app_dir%target\lib\*" org.loginsight.app.ReplayServer %*

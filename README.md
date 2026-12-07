@@ -2,17 +2,23 @@
 
 Codex 本地任务看板
 
-第 15 组课程项目。新版在原 Java 本地服务中增加 Codex 会话读取、轮次用量、历史搜索与上下文导出。首页为任务看板，右上角“应用故障回放”进入原文本和 JSONL 界面。[系统设计](docs/DESIGN.docx) · [原仓库](https://github.com/shmzl1/loginsight-replay)
+## 下载、解压、启动
 
-## 第 15 组课堂验收
+1. **下载** `CodexTrace-本地看板.zip`，准备 Java 17 或更新版本。
+2. **解压整个 ZIP**，打开其中的 `CodexTrace` 目录，在这里打开 PowerShell。
+3. **启动** `.\app\replay.cmd`，用浏览器打开终端打印的回环地址。发行包已包含应用、运行依赖、字体、SPI 插件和验收专用样例；运行时无需 Maven、Node 或 Python。
 
-在 VS Code 打开工程，在集成终端运行 `mvn -B -ntp clean verify`，再运行 `.\app\replay.cmd`。打开终端显示的回环地址。在 **Codex 扩展侧栏**继续验收会话，浏览器每 3 秒读取新写入的 rollout。需要停止服务时在该终端按 Ctrl+C。课堂步骤见 [A 单人操作单](classroom/guide.html)。
+缺少 Codex 记录时，页面显示查找的目录，可点「打开本地样例」。想直接演示，可打开同一地址的 `/?mode=demo`。停止服务在终端按 Ctrl+C。
 
-看板默认读取 `CODEX_HOME/sessions`，未设置时读取用户目录下的 `.codex/sessions`。本机 VS Code 扩展使用的 Windows 目录与其目录联接目标指向同一存储。专用窗口的终端环境可用 `CODEXTRACE_SESSION_ID` 限定到一段会话；该本机绑定不入库。其他会话可在「离线演示」中用公开样例检索。仓库地址及 Java/Maven 的兼容标识沿用原值。
+| 需求 | 从解压根目录执行 |
+| --- | --- |
+| 使用默认目录和端口 | `.\app\replay.cmd` |
+| 自行选择空闲端口 | `.\app\replay.cmd 0` |
+| 自定义已有会话目录（支持空格） | `.\app\replay.cmd --sessions "$HOME\我的 Codex 记录\sessions"` |
+| 指定端口和目录 | `.\app\replay.cmd 8090 --sessions "$HOME\我的 Codex 记录\sessions"` |
+| 启用兼容 JSONL 故障回放 | `.\app\replay.cmd 8081 plugins/jsonl/target/loginsight-jsonl-0.1.0-SNAPSHOT.jar` |
 
-## 启动本地看板
-
-解压候选包，在 `release/loginsight-board/` 下运行 `.\app\replay.cmd`（macOS/Linux 使用 `sh app/replay.sh`）。需要 Java 17；浏览器打开终端所示回环地址。断网演示直接打开 `http://127.0.0.1:8080/?mode=demo`，无需启动 Codex、登录、构建或导入。实时入口为同一地址的 `/`。构建与启动均从源码根目录执行时，先运行 `mvn -B -ntp clean verify`；发行目录已附构建产物。
+会话目录优先级为 `--sessions`、`CODEX_HOME/sessions`、当前用户主目录的 `.codex/sessions`。应用只读会话，监听 `127.0.0.1`。启动脚本按自身位置寻找运行包和离线数据。源码开发时先在仓库根目录执行 `mvn -B -ntp package`。可在 VS Code 集成终端启动后继续侧栏会话；若终端已设置 `CODEXTRACE_SESSION_ID`，实时模式仅显示指定会话。[工程仓库](https://github.com/shmzl1/loginsight-replay)
 
 **实时看板。** 每 3 秒检查 CODEX_HOME/sessions，未设置时读取用户主目录的 .codex/sessions。服务仅监听 127.0.0.1，按完整 UTF-8 行增量读取，保留未写完的最后一行。项目取自 cwd 的末级目录，会话标题优先取 session_index.jsonl，否则取首条可见用户要求。历史检索覆盖当前已读入的其他会话，按命中内容块数量和时间排序，最多显示 100 个匹配轮次。搜索面板可查看来源、加选相邻轮、取消单段，然后复制或下载完整 Markdown。原始记录只在本机读取。
 

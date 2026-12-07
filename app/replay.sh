@@ -10,4 +10,4 @@ case "$(uname -s 2>/dev/null || echo unknown)" in
   MINGW*|MSYS*|CYGWIN*) classpath="$(cygpath -w "$app_jar");$(cygpath -w "$app_dir/target/lib")/*" ;;
   *) classpath="$app_jar:$app_dir/target/lib/*" ;;
 esac
-exec java -cp "$classpath" org.loginsight.app.ReplayServer "$@"
+exec java "-Dloginsight.demo=$app_dir/../samples/codex" -cp "$classpath" org.loginsight.app.ReplayServer "$@"

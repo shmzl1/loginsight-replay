@@ -35,8 +35,20 @@ public final class ReplayServer {
     }
 
     public static void main(String[] args) throws IOException {
+        List<String> positional = new ArrayList<>();
+        for (int i = 0; i < args.length; i++) {
+            if (args[i].equals("--sessions")) {
+                if (++i >= args.length || args[i].isBlank()) {
+                    throw new IllegalArgumentException("--sessions requires a session directory");
+                }
+                System.setProperty("loginsight.sessions", args[i]);
+            } else {
+                positional.add(args[i]);
+            }
+        }
+        args = positional.toArray(String[]::new);
         if (args.length > 2) {
-            throw new IllegalArgumentException("Usage: ReplayServer [port [plugin.jar]]");
+            throw new IllegalArgumentException("Usage: ReplayServer [port [plugin.jar]] [--sessions directory]");
         }
         int port = args.length == 0 ? 8080 : Integer.parseInt(args[0]);
         URL[] plugins = new URL[0];
@@ -49,7 +61,14 @@ public final class ReplayServer {
         }
         var loader = new URLClassLoader(plugins, ReplayServer.class.getClassLoader());
         var replay = new ReplayServer(loader);
-        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+        HttpServer server;
+        try {
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+        } catch (java.net.BindException occupied) {
+            System.err.println("Port " + port + " is unavailable. From the unpacked folder run: .\\app\\replay.cmd 0");
+            System.exit(1);
+            return;
+        }
         server.createContext("/", replay::handle);
         server.start();
         // 启动器与端到端测试按约定从标准输出读取监听地址，这里不使用日志框架。

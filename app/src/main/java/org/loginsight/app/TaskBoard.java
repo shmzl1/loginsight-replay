@@ -62,7 +62,7 @@ final class TaskBoard {
         parser = (SelectiveLogParser) registry.select("codex");
         String home = System.getenv("CODEX_HOME");
         Path base = home == null || home.isBlank() ? Path.of(System.getProperty("user.home"), ".codex") : Path.of(home);
-        sessions = Path.of(System.getProperty("loginsight.sessions", base.resolve("sessions").toString()));
+        sessions = Path.of(System.getProperty("loginsight.sessions", base.resolve("sessions").toString())).toAbsolutePath().normalize();
         sessionId = System.getenv().getOrDefault("CODEXTRACE_SESSION_ID", "").strip();
         demos = Path.of(System.getProperty("loginsight.demo", "samples/codex"));
     }
@@ -194,6 +194,9 @@ final class TaskBoard {
             data.values().stream().filter(s -> !s.turns.isEmpty())
                     .sorted(Comparator.comparing((BoardSession s) -> s.time).reversed()
                             .thenComparing(s -> s.id)).forEach(s -> list.put(s.summary()));
+            if (!request.optString("mode").equals("demo") && list.isEmpty()) {
+                result.put("searchedDirectory", sessions.toString());
+            }
             return result.put("sessions", list);
         }
         if (action.equals("search")) {
