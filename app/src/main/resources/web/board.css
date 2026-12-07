@@ -287,6 +287,58 @@ h3 {
     opacity: 1;
   }
 }
+.shared-task {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+}
+.shared-task .task {
+  min-width: 0;
+  flex: 1;
+  margin-bottom: 0;
+}
+.shared-task-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.shared-task-title .taskname {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.shared-remove {
+  flex: none;
+  font-size: 13px;
+}
+.shared-feedback {
+  color: #096747;
+  font-size: 13px;
+  font-weight: 700;
+}
+.shared-just-imported {
+  animation: shared-slide-in 420ms ease-out;
+}
+.shared-just-imported .task::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: shared-import-ring 550ms ease-out 2;
+}
+@keyframes shared-slide-in {
+  from { opacity: 0.35; transform: translateX(-16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes shared-import-ring {
+  from { box-shadow: 0 0 0 0 #327dfdcc; }
+  to { box-shadow: 0 0 0 7px #327dfd00; }
+}
 .taskname {
   font-size: 18px;
   font-weight: 700;

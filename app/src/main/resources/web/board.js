@@ -75,12 +75,12 @@ function closeHistory() {
   $('results').hidden = false;
   $('exports').hidden = true;
 }
-async function switchMode(next) {
+async function switchMode(next, session = '') {
   epoch++;
   mode = next;
   step = undefined;
   pause();
-  selected = '';
+  selected = session;
   turn = '';
   follow = true;
   listKey = detailKey = eventKey = '';
@@ -188,23 +188,52 @@ function updateBadge(card, session, initialized) {
   }
 }
 
+const sharedGroup = Symbol('shared');
+let importedSession = '';
+
+async function removeShared(id) {
+  if (!window.confirm('删除这段已导入的会话？')) return;
+  try {
+    await api('removeShared', { session: id });
+    for (const hit of $('results').querySelectorAll('.hit')) {
+      if (hit.dataset.session === id) hit.remove();
+    }
+    if (context?.s.id === id) closeHistory();
+    else if (!$('drawer').hidden && !$('results').hidden) await search();
+    if (selected === id) {
+      selected = '';
+      turn = '';
+      follow = true;
+      unseen = false;
+    }
+    await refresh();
+  } catch (error) {
+    $('sync').textContent = error.message;
+  }
+}
+
 function drawList() {
   const key = JSON.stringify([selected, sessionList]);
-  if (key === listKey) return;
+  if (key === listKey && !importedSession) return;
   const initialized = Boolean(listKey);
   listKey = key;
   $('count').textContent = sessionList.length + ' 项';
   const order = new Map(),
     visible = new Set();
+  const imported = sessionList.filter(s => s.id.startsWith('shared:'));
+  if (imported.length) order.set(sharedGroup, imported);
   for (const s of sessionList) {
-    if (!order.has(s.project)) order.set(s.project, []);
-    order.get(s.project).push(s);
     visible.add(s.id);
+    if (!s.id.startsWith('shared:')) {
+      if (!order.has(s.project)) order.set(s.project, []);
+      order.get(s.project).push(s);
+    }
   }
   for (const [id, c] of cards)
     if (!visible.has(id)) {
       clearTimeout(c.finishTimer);
-      c.button.remove();
+      clearTimeout(c.importTimer);
+      c.row.remove();
       cards.delete(id);
     }
   for (const [name, g] of groups)
@@ -218,11 +247,12 @@ function drawList() {
     let group = groups.get(name);
     if (!group) {
       group = el('section');
-      group.append(el('h3', name, 'project'));
+      group.append(el('h3', name === sharedGroup ? '已导入的会话' : name, 'project'));
       groups.set(name, group);
     }
     place($('sessions'), group, groupIndex++);
     rows.forEach((s, i) => {
+      const shared = name === sharedGroup;
       let c = cards.get(s.id);
       if (!c) {
         const button = btn(
@@ -241,6 +271,7 @@ function drawList() {
         );
         c = {
           button,
+          row: button,
           title: el('span', '', 'taskname'),
           request: el('span', '', 'request'),
           state: el('span'),
@@ -249,37 +280,66 @@ function drawList() {
           ring: el('span','','start-ring'),
           sweep: el('span','','start-sweep'),
         };
-        const foot = el('span', '', 'taskfoot');
-        foot.append(c.state, c.time);
-        const track = el('span','','sweep-track');
-        track.append(c.sweep);
-        button.append(c.title, c.request, foot, c.ring, track);
+        if (shared) {
+          c.row = el('div', '', 'shared-task');
+          c.feedback = el('span', '', 'shared-feedback');
+          c.feedback.hidden = true;
+          const heading = el('span', '', 'shared-task-title');
+          heading.append(c.title, c.feedback);
+          button.append(heading, c.request);
+          const remove = btn('删除', () => removeShared(s.id), 'shared-remove');
+          remove.setAttribute('aria-label', '删除 ' + s.title);
+          c.row.append(button, remove);
+        } else {
+          const foot = el('span', '', 'taskfoot');
+          foot.append(c.state, c.time);
+          const track = el('span','','sweep-track');
+          track.append(c.sweep);
+          button.append(c.title, c.request, foot, c.ring, track);
+        }
         cards.set(s.id, c);
       }
       c.button.classList.toggle('active', s.id === selected);
       c.button.setAttribute('aria-pressed', s.id === selected);
       c.title.textContent = s.title;
       c.button.title = s.title;
-      c.request.textContent = s.latestRequest || '尚无用户要求';
-      c.time.textContent = date(s.time);
-      c.time.dateTime = s.time;
-      place(group, c.button, i + 1);
-      updateBadge(c, s, initialized);
+      place(group, c.row, i + 1);
+      if (shared) {
+        c.request.textContent = s.count + ' 轮';
+        if (s.id === importedSession) {
+          importedSession = '';
+          clearTimeout(c.importTimer);
+          c.row.classList.remove('shared-just-imported');
+          void c.row.offsetWidth;
+          c.feedback.textContent = '✓ 已导入 ' + s.count + ' 轮';
+          c.feedback.hidden = false;
+          c.row.classList.add('shared-just-imported');
+          c.importTimer = setTimeout(() => {
+            c.row.classList.remove('shared-just-imported');
+            c.feedback.hidden = true;
+          }, 2200);
+        }
+      } else {
+        c.request.textContent = s.latestRequest || '尚无用户要求';
+        c.time.textContent = date(s.time);
+        c.time.dateTime = s.time;
+        updateBadge(c, s, initialized);
+      }
     });
   }
   if (!sessionList.length) empty($('sessions'), '暂无任务');
 }
 const counters = new WeakMap();
-function showNumber(node, target, animate) {
+function showNumber(node, target, animate, missing = node === $('total') ? number(null) : '无记录') {
   const old = counters.get(node);
-  if (old?.target === target) return;
+  if (old?.target === target && old?.missing === missing) return;
   if (old) cancelAnimationFrame(old.frame);
-  const counter = {target, value: old?.value ?? 0, frame:0};
+  const counter = {target, missing, value: old?.value ?? 0, frame:0};
   counters.set(node,counter);
   const start = counter.value;
   function write(value) {
     counter.value = value;
-    node.textContent = value == null && node !== $('total') ? '无记录' : number(value);
+    node.textContent = value == null ? missing : number(value);
   }
   if (!animate || reducedMotion.matches || target == null) { write(target); return; }
   const since = performance.now();
@@ -292,13 +352,14 @@ function showNumber(node, target, animate) {
 }
 function drawChart(j) {
   const changedTask = chartSession !== j.session.id;
+  const missing = j.session.id.startsWith('shared:') ? '未提供' : undefined;
   if (changedTask) {
     columns.clear();
     $('chart').replaceChildren();
     $('turns').replaceChildren();
   }
   chartSession = j.session.id;
-  showNumber($('total'), j.session.tokens, !changedTask && follow);
+  showNumber($('total'), j.session.tokens, !changedTask && follow, missing);
   const max = j.turns.reduce((m, t) => Math.max(m, t.tokens || 0), 1);
   const valid = new Set(j.turns.map((t) => t.id));
   for (const [id, c] of columns) {
@@ -325,10 +386,10 @@ function drawChart(j) {
       $('chart').append(button);
       $('turns').add(option);
     }
-    const label = '第 ' + (i + 1) + ' 轮';
+    const label = '第 ' + (t.ordinal ?? (i + 1)) + ' 轮';
     c.round.textContent = c.option.textContent = label;
-    showNumber(c.value, t.tokens, !changedTask && follow);
-    c.button.title = label + ' · ' + number(t.tokens);
+    showNumber(c.value, t.tokens, !changedTask && follow, missing);
+    c.button.title = label + ' · ' + (t.tokens == null && missing ? missing : number(t.tokens));
     c.button.setAttribute('aria-pressed', t.id === turn);
     c.column.style.setProperty('--height', (82 * (t.tokens || 0)) / max + '%');
     if (!changedTask && follow && !c.measured && t.tokens > 0 && !reducedMotion.matches) {
@@ -571,6 +632,7 @@ async function search() {
   );
   for (const hit of j.hits) {
     const b = btn('', () => openHit(hit), 'hit');
+    b.dataset.session = hit.session;
     b.append(
       el('strong', hit.title || '未命名会话'),
       el('small', hit.project + ' · 第 ' + hit.ordinal + ' 轮 · ' + date(hit.time)),
@@ -781,6 +843,18 @@ $('sharedFile').onchange = async () => {
     const data = await response.json();
     if (!response.ok) throw Error(data.error || '导入失败');
     status.textContent = '已导入「' + data.title + '」，共 ' + data.turns + ' 轮';
+    importedSession = data.id;
+    if (mode === 'demo') {
+      await switchMode('live', data.id);
+    } else {
+      selected = data.id;
+      turn = '';
+      follow = true;
+      unseen = false;
+      detailData = null;
+      closeHistory();
+      await refresh();
+    }
   } catch (error) {
     status.textContent = error.message;
   } finally {

@@ -224,14 +224,20 @@ final class TaskBoard {
             throw new IllegalArgumentException("会话片段没有内容");
         }
         sharedSessions.put(id, fragment);
-        return new JSONObject().put("title", title).put("turns", fragment.turns.size());
+        return new JSONObject().put("id", id).put("title", title).put("turns", fragment.turns.size());
     }
 
     JSONObject query(JSONObject request) throws IOException {
+        String action = request.optString("action", "list");
+        if (action.equals("removeShared")) {
+            return new JSONObject().put("removed",
+                    sharedSessions.remove(request.getString("session")) != null);
+        }
+        boolean demo = request.optString("mode").equals("demo");
         Map<String, BoardSession> data = new LinkedHashMap<>();
         int invalid = 0;
         int step = 0;
-        if (request.optString("mode").equals("demo")) {
+        if (demo) {
             loadDemo();
             step = Math.max(0, Math.min(tape.size(), request.optInt("step", initial)));
             var byFile = new LinkedHashMap<Path, BoardSession>();
@@ -270,18 +276,19 @@ final class TaskBoard {
         }
         JSONObject result = new JSONObject().put("step", step).put("initial", initial)
                 .put("length", tape.size()).put("invalid", invalid);
-        String action = request.optString("action", "list");
+        if (!demo || !action.equals("list")) {
+            data.putAll(sharedSessions);
+        }
         if (action.equals("list")) {
             JSONArray list = new JSONArray();
             data.values().stream().filter(s -> !s.turns.isEmpty())
                     .sorted(Comparator.comparing((BoardSession s) -> s.time).reversed()
                             .thenComparing(s -> s.id)).forEach(s -> list.put(s.summary()));
-            if (!request.optString("mode").equals("demo") && list.isEmpty()) {
+            if (!demo && list.isEmpty()) {
                 result.put("searchedDirectory", sessions.toString());
             }
             return result.put("sessions", list);
         }
-        data.putAll(sharedSessions);
         BoardSession selected = data.get(request.optString("session"));
         if (action.equals("search")) {
             String q = request.optString("q").strip().toLowerCase(Locale.ROOT);
