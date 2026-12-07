@@ -29,6 +29,7 @@ ACTIVE = HOME / "active.json"
 QUESTION = "只查看当前页面，告诉我搜索框的占位文字，不修改文件。"
 LOCAL = build_opener(ProxyHandler({}))
 HIDE = subprocess.CREATE_NO_WINDOW
+RESUME_TIMEOUT = 180
 REHEARSAL = os.getenv("LOGINSIGHT_CLASS_REHEARSAL") == "1"
 
 
@@ -90,6 +91,8 @@ class Lesson:
             self.live = bool(self.cli)
         except (OSError, KeyError, ValueError):
             self.bindings.clear()
+        self.resume_lock = threading.Lock()
+        self.resume_result = ""
         self.busy = False
 
     def project(self):
@@ -134,9 +137,11 @@ class Lesson:
         return urlsplit(addr).port
 
     def send(self, text):
-        if self.busy or not self.live or text != QUESTION:
-            return False
-        self.busy = True
+        with self.resume_lock:
+            if self.busy or not self.live or text != QUESTION:
+                return False
+            self.busy = True
+            self.resume_result = ""
         def worker():
             try:
                 b=self.bindings["B"]
@@ -144,11 +149,21 @@ class Lesson:
                 p=subprocess.Popen(cmd,cwd=b["cwd"],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,
                                    stderr=subprocess.DEVNULL,creationflags=HIDE)
                 self.children.append(p)
-                p.communicate((QUESTION+"\n").encode("utf-8"),timeout=180)
+                p.communicate((QUESTION+"\n").encode("utf-8"),timeout=RESUME_TIMEOUT)
                 result="本轮已返回，请查看看板。" if p.returncode==0 else "实时服务未成功，请点击本地回放。"
-            except (OSError,subprocess.TimeoutExpired):
-                result="实时服务未返回，请点击本地回放。"
-            self.actions.put(("done",result))
+            except subprocess.TimeoutExpired:
+                # communicate() leaves the process alive. Stop this invocation and its children.
+                subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"],
+                               capture_output=True, creationflags=HIDE)
+                if p.poll() is None:
+                    p.kill()
+                p.wait()
+                result = "续轮超时，进程已结束。请点击本地回放。"
+            except OSError:
+                result = "续轮启动或执行失败，请点击本地回放。"
+            with self.resume_lock:
+                self.resume_result = result
+                self.busy = False
         threading.Thread(target=worker,daemon=True).start()
         return True
 
@@ -187,8 +202,6 @@ class Lesson:
             cmd,arg=self.actions.get()
             if cmd=="stop":
                 self.root.quit();return
-            if cmd=="done":
-                self.busy=False;continue
             win,edit=self.padwin,self.pad
             win.deiconify();win.lift();win.attributes("-topmost",True);win.focus_force();edit.focus_force()
             win.after(350,lambda w=win:w.attributes("-topmost",False))
@@ -281,7 +294,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local():return self.reply(403)
         path=urlsplit(self.path).path
         room=self.server.room
-        if path=="/health":return self.reply(200,json.dumps({"live":room.live}),"application/json")
+        if path=="/health":
+            with room.resume_lock:
+                status = {"live": room.live, "busy": room.busy, "result": room.resume_result}
+            return self.reply(200,json.dumps(status),"application/json")
         if path=="/exported":
             files=sorted(room.downloads.glob("*.md"),key=lambda p:p.stat().st_mtime,reverse=True)
             text=files[0].read_text(encoding="utf8") if files else "尚未导出。请先点击导出 Markdown。"

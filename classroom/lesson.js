@@ -48,4 +48,14 @@ async function imports(names){
  }finally{busy=false;}
 }
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.view));
-fetch('/health').then(r=>r.json()).then(x=>{live=x.live;show('board');});
+async function updateStatus() {
+ try {
+  const status=await (await fetch('/health')).json();
+  if(live===undefined){live=status.live;show('board');}
+  const output=document.querySelector('#resume-result');
+  output.textContent=status.result;
+  output.hidden=!status.result;
+ } catch { msg.textContent='课堂服务连接失败，请重新启动课堂入口。'; }
+}
+updateStatus();
+setInterval(updateStatus,1000);
