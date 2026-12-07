@@ -1,6 +1,6 @@
 # LogInsight 应用故障回放台
 
-开源软件生态与开发技术 · 四人课程项目。开发者遇到校园选课失败时，先从入口日志定位失败请求，再补入名额服务日志，按 requestId 回放调用经过并核对原文。[GitHub 仓库](https://github.com/shmzl1/loginsight-replay) · [系统设计初稿](docs/DESIGN.docx)
+开源软件生态与开发技术 · 四人课程项目。开发者遇到校园选课失败时，先从入口日志定位失败请求，再补入名额服务日志，按 requestId 回放调用经过并核对原文。[GitHub 仓库](https://github.com/shmzl1/loginsight-replay) · [系统设计](docs/DESIGN.docx)
 
 ## 团队分工与开工入口
 
@@ -11,9 +11,9 @@
 | C | 独立 JSONL 解析插件、SPI 注册、独立打包和插件测试 | 阅读公开契约，对照 JSONL 样例核对字段映射，契约合并后实现插件 | 加入插件 JAR 后可读取 JSONL，核心源码无需改动；坏行有明确反馈，停用插件后基础文本仍可分析 | [C · #3](https://github.com/shmzl1/loginsight-replay/issues/3) |
 | D | 本地网页、文件导入、错误分布图、请求时间线、原始行定位与端到端测试 | 用样例梳理点击流程，与 B 对齐错误时段、失败请求、事件和来源定位所需的字段 | 从错误高峰能点到失败请求，再点到原始文件和行号；导入插件日志后，同一时间线出现新增事件 | [D · #4](https://github.com/shmzl1/loginsight-replay/issues/4) |
 
-**模块边界。** A 维护 `api/`、`org.loginsight.core.ParserRegistry` 和后续的 `org.loginsight.core.input` 输入调度包。B 在 `org.loginsight.core.text` 实现文本解析，在 `org.loginsight.core.replay` 消费统一记录、关联请求并计算统计结果。A、B 的测试分别放在对应包。C 在 `plugins/jsonl/` 仅使用公开 API 和自身 JSON 依赖，把 JSONL 映射为统一记录。D 在 `app/` 调用 B 的分析结果展示页面。
+**模块边界。** A 维护 `api/`、`org.loginsight.core.ParserRegistry`。#8 在 `ReplayServer.importFile` 复用解析器注册表并完成输入调度。B 在 `org.loginsight.core.text` 实现文本解析，在 `org.loginsight.core.replay` 消费统一记录、关联请求并计算统计结果。A、B 的测试分别放在对应包。C 在 `plugins/jsonl/` 仅使用公开 API 和自身 JSON 依赖，把 JSONL 映射为统一记录。D 在 `app/` 调用 B 的分析结果展示页面。
 
-**开工顺序。** 先看[系统设计初稿](docs/DESIGN.docx)、[基础文本样例](samples/campus.txt)和[JSONL 样例](samples/quota.jsonl)。B 本人负责审查和合并 [A 的契约 PR #5](https://github.com/shmzl1/loginsight-replay/pull/5)，C 可先核对字段，D 可先梳理交互。契约合并后，B、C、D 各自从更新后的 `main` 创建功能分支。
+**协作记录。** [A 的契约 PR #5](https://github.com/shmzl1/loginsight-replay/pull/5) 合并后，B、C、D 分别完成文本回放、JSONL 插件和本地页面。下方成员表记录了审查意见、处理与复核。
 
 **协作与留痕。** 每人使用本人账号，至少完成一项实质代码或测试修改，为该修改开 PR 并关联任务 Issue。交叉审查安排为 **B 审 A、D 审 B、A 审 C、C 审 D**。审查人在 PR 中记录具体意见，作者提交修改或有依据的回应，并记录处理结果。有新提交时由审查人复核，确认后可直接合并，无需组长再次批准。每人至少实际审查一次他人的修改，能解释一条完整运行流程及一项他人接口。实际贡献、审查及处理结果填写在下方“成员贡献与 AI 核验”表。
 
@@ -21,15 +21,26 @@
 
 ## 快速开始
 
-环境为 JDK 17、Maven 3.9。以下命令均从仓库根目录执行。
+第 15 组 · v0.1.0。发行目录 `release/loginsight-0.1.0/` 内含应用、运行依赖、插件、启动器和样例。安装 Java 17，将 java 加入 PATH，在该目录下打开 PowerShell：
+
+```powershell
+.\app\replay.cmd
+```
+
+浏览器打开终端显示的地址（默认 http://127.0.0.1:8080），导入 samples/campus.txt。停止进程后，按下方插件命令重启并重新导入两份日志。macOS/Linux 可从同一目录运行 `sh app/replay.sh`，参数相同。
+
+从源码构建时，在仓库根目录使用 JDK 17、Maven 3.9 与 Python 3：
 
 ```sh
 mvn -B -ntp clean verify
+python app/tests/replay_e2e.py
 ```
 
-main 初始基线提供四个模块、样例和 CI 配置。此阶段业务测试数为 0，尚无可启动页面。契约分支已在 JDK 17 通过 5 项 JUnit 测试，Checkstyle 为 0 违规。测试覆盖服务发现与输出、格式缺失、重名、坏行和空白请求标识。工作流在推送 main 和面向 main 的 PR 上执行同一命令，包含编译、JUnit 和针对生产、测试代码的 Checkstyle。[工作流运行](https://github.com/shmzl1/loginsight-replay/actions/workflows/verify.yml)
+构建后在仓库根目录运行同一启动命令。main 推送及面向 main 的 PR 自动运行 JUnit、Checkstyle 和 HTTP 端到端测试。[CI 工作流](https://github.com/shmzl1/loginsight-replay/actions/workflows/verify.yml)
 
-本地回放台的启动命令、插件启停与端到端测试见 [app 使用说明](app/README.md)。
+## v0.1.0 版本说明
+
+首次课程交付包含文本导入、按 UTC 分钟统计错误、按 requestId 跨服务回放、原文定位和可独立打包的 JSONL 插件。网页按文件提交；坏行的文件名及行号用于修正后重试。离线发行物的运行记录与 SHA-256 见交付包里的 release/RELEASE.md。
 
 ## 样例与人工核对
 
@@ -68,26 +79,29 @@ B 提供下列三组查询结果，D 将它们用于图表、请求选择和原�
 }
 ```
 
-## 独立插件接入计划
+## 独立插件与导入行为
 
-1. 安装父 POM 和公开 API：`mvn -N install`、`mvn -pl api install`。
-2. C 在 plugins/jsonl 实现 `org.loginsight.api.LogParser`，以 jsonl 为格式标识，在 `META-INF/services/org.loginsight.api.LogParser` 登记 public 无参实现的全名。插件依赖相同版本 API（provided）及自身 JSON 依赖。
-3. 独立打包：`mvn -f plugins/jsonl/pom.xml clean package`。将插件 JAR 及必要依赖放入计划中的发行目录 plugins/。启动器将 lib/* 与 plugins/* 加入类路径，API 由宿主提供。
-4. 重启后重新导入两份样例。移出插件及专用依赖再重启，验证文本仍可用、jsonl 缺失有明确提示。核对核心源码及宿主制品在两次运行间一致。设计允许重启，无需重打包宿主。正式插件与发行入口待 C、D 完成。
+在仓库根目录运行 `mvn -pl api -am install` 安装公开 API 和父 POM，再执行 `mvn -f plugins/jsonl/pom.xml clean package`。插件通过 `META-INF/services/org.loginsight.api.LogParser` 注册。它是薄 JAR，运行时复用宿主提供的 API 和 org.json。Windows 启用命令如下：
+
+```powershell
+.\app\replay.cmd 8080 plugins/jsonl/target/loginsight-jsonl-0.1.0-SNAPSHOT.jar
+```
+
+省略插件参数并重启即可停用，重启后重新导入样例，无需修改或重打包宿主。单次导入的 UTF-8 JSON 请求上限为 8 MiB。文本解析器按行报告错误，调用者可以继续送入下一行。网页选择整文件提交：任一行解析失败时显示文件和物理行号，丢弃该文件已暂存的事件，保留先前成功导入的文件。`ReplayServer.importFile` 负责按格式分派、来源标识、文件名、行号和原文，使用 B 的 `ReplayRecord` 存储，页面调用 B 的分析结果。
 
 ## 成员贡献与 AI 核验
 
 | 姓名/学号（本人补充） | 本人改动及 Commit/PR | 审查他人的改动及结果 | 关键决策与 AI 核验 |
 | --- | --- | --- | --- |
-| A | 初始化；[公开契约与 SPI 发现 PR #5](https://github.com/shmzl1/loginsight-replay/pull/5) | 待实际审查 | 采用 AI 建议，将测试提供者仅注册在 test 资源中。JDK 17 实测 5 项测试通过，生产 JAR 未包含测试提供者。临时副本改错重名检查后 1 项失败，恢复后全部通过。 |
+| A | 初始化；[公开契约与 SPI 发现 PR #5](https://github.com/shmzl1/loginsight-replay/pull/5)、[边界测试 #9](https://github.com/shmzl1/loginsight-replay/pull/9) | 审查 [C 的 #7](https://github.com/shmzl1/loginsight-replay/pull/7#pullrequestreview-6033558052)，复测尾随内容、字段类型和 JAR 来源后[批准合并](https://github.com/shmzl1/loginsight-replay/pull/7#pullrequestreview-6106443290)；[复核 #10 留痕](https://github.com/shmzl1/loginsight-replay/pull/10#pullrequestreview-6214867590)。 | 采用 AI 建议，将测试提供者仅注册在 test 资源中。JDK 17 实测 5 项测试通过，生产 JAR 未包含测试提供者。临时副本改错重名检查后 1 项失败，恢复后全部通过。 |
 | B | [基础文本解析与请求回放](https://github.com/shmzl1/loginsight-replay/tree/feat/text-replay)，提交 `ff31fef` | 审查 [A 的 PR #5](https://github.com/shmzl1/loginsight-replay/pull/5)，提出补充 `format()` 空白或 `null` 测试的意见；PR 已合并到 `main` | 采用将来源、文件、行号和原文保存在回放记录中的建议；用 16 项 Maven 测试和 `campus.txt` 行号核对，结果通过 |
 | C | 分支 `feat/jsonl-plugin`；提交 `5fe8254`（插件实现）、`0774def`（首轮留痕）、`ac43233`（按 A 审查修复三项）、`2487cfe`（合入 main 并解决 README 冲突）；[JSONL 独立解析插件 PR #7](https://github.com/shmzl1/loginsight-replay/pull/7)（关联 Issue #3）。新增 `JsonlLogParser`（格式标识 `jsonl`）、SPI 登记与 14 项测试，其中 JAR 用例改由构建注入真实产物。 | 审查 [D 的 PR #8](https://github.com/shmzl1/loginsight-replay/pull/8)（交叉审查：C 审 D），提出 3 项必改 + 4 项建议：[审查意见](https://github.com/shmzl1/loginsight-replay/pull/8#pullrequestreview-6124936773)。D 同意由审查人直接修订，修订提交 `78e77c0` 逐条落实后[复核通过](https://github.com/shmzl1/loginsight-replay/pull/8#pullrequestreview-6124941326)并合并（main `7f4b780`）。 | 采纳 A 的三条审查意见：尾随内容用 `JSONTokener` 严格拒绝；非字符串字段按公开契约转 `ParseException` 并带字段名；`plugin.jar` 由 surefire 注入、`jar` 目标提前到 `process-test-classes`，测试在隔离类加载器中断言提供者 CodeSource 指向该 JAR。JDK 21（`release` 17）+ Maven 3.9.16 实测 `clean verify` 全绿：core 18 项、jsonl 14 项，Checkstyle 0 违规；独立打包 JAR 仅含插件类与 SPI，未打入 API 与 `org.json`；在 D 的宿主工程跑 `app/tests/replay_e2e.py` 2 项通过（插件启用、停用后文本仍可分析）。故障注入：格式标识改 `json` 失败 3 项，去掉尾随校验失败 2 项，`plugin.jar` 指向不存在文件失败 1 项，恢复后复跑通过。审查 #8 时实测启动器在 Git Bash 下因 MSYS 路径转换报 `ClassNotFoundException`，改为 `cygpath -w` 拼 Windows 风格 classpath，并用 `.gitattributes` 固定 `*.cmd`/`*.sh` 行尾；`app/tests/replay_e2e.py` 已纳入 CI。 |
 | D | 提交本地 Web 回放、发行启动器与端到端测试，覆盖文本和 JSONL 导入、错误分布、请求时间线和原文定位。[提交 0ea99cf](https://github.com/shmzl1/loginsight-replay/commit/0ea99cf)（Web 回放与启动器）、`6f9b456`（同步 `main` 并解决冲突） · [PR #8](https://github.com/shmzl1/loginsight-replay/pull/8) | 审查 [B 的 PR #6](https://github.com/shmzl1/loginsight-replay/pull/6)，核对请求去重和同时间戳排序，[审查通过](https://github.com/shmzl1/loginsight-replay/pull/6#pullrequestreview-5975655677)。 | 复用 B 的回放分析接口，用可选插件 JAR 启停 JSONL。Maven 32 项单元测试（core 18、jsonl 14）、2 项 HTTP 端到端测试通过，端到端测试已纳入 CI 的 verify 工作流。Edge 核对了文本第 5 行和 JSONL 第 2 行的完整原文。在 B 的临时副本反转同时间戳事件的行号排序，预期失败 1 项，恢复后 core 18 项测试通过。 |
 
-使用 AI 的成员记录一条建议、采用与否、验证方法及结论；实际未使用者填“未使用”。最终在临时副本改错一处解析器选择或事件排序，确认断言失败，恢复后通过。
+A 的故障注入示例：在临时副本将 ParserRegistry 的重名判断由 > 1 改为 > 2，运行 core 测试时重名用例失败；恢复判断后复跑通过。
 
 ## 许可、限制与最终交付
 
-采用 [MIT](LICENSE)，便于教学复用及独立编写插件，分发时保留版权与许可声明。JUnit 5（EPL-2.0）用于测试，Maven 插件（Apache-2.0）用于构建，Checkstyle（LGPL-2.1-or-later）用于检查。发布时按实际分发依赖保留各自 LICENSE、版权和适用的 NOTICE。
+采用 [MIT](LICENSE)，便于教学复用及独立编写插件，分发时保留版权与许可声明。JUnit 5（EPL-2.0）用于测试，Maven 插件（Apache-2.0）用于构建，Checkstyle（LGPL-2.1-or-later）用于检查。发行物附项目 LICENSE 和 org.json 20260814 的 Public Domain 声明。
 
-本期采用小文件、内存分析和本地网页，范围以带 requestId 的 UTF-8 日志为限。实时采集、数据库、登录、云部署和热加载均超出范围。正式发布前提交版本说明，核对干净工作区、构建和测试，并实际运行发行物，再为最终 Commit 打 Tag。最终 ZIP 的 project/ 含隐藏 .git、源码、独立扩展、测试、样例、依赖、CI、README、LICENSE 与 docs/DESIGN.docx；并列 release/ 含验证过的制品和 RELEASE.md。记录完整 Commit、Tag 与目标完整 SHA、制品 SHA-256、启动命令、实测结果、限制和 RELEASE/HOLD 决定。提交前在新目录解压复验。
+本期采用小文件、内存分析和本地网页，范围以带 requestId 的 UTF-8 日志为限。实时采集、数据库、登录、云部署和热加载均超出范围。发行物摘要、Tag 目标和解压验收入口见交付包的 release/RELEASE.md。
