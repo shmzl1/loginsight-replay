@@ -158,7 +158,8 @@ async function refresh() {
     }
     sessionList = j.sessions;
     if (!sessionList.some((s) => s.id === selected)) {
-      selected = sessionList[0]?.id || '';
+      const preferred = new URLSearchParams(location.search).get('session');
+      selected = sessionList.find((s) => s.id === preferred)?.id || sessionList[0]?.id || '';
       turn = '';
       follow = true;
     }

@@ -2,6 +2,10 @@
 
 第 15 组课程项目。新版在原 Java 本地服务中增加 Codex 会话读取、轮次用量、历史搜索与上下文导出。首页为任务看板，右上角“应用故障回放”进入原文本和 JSONL 界面。[系统设计](docs/DESIGN.docx) · [原仓库](https://github.com/shmzl1/loginsight-replay)
 
+## 第 15 组课堂验收
+
+解压课堂包后，双击顶层“启动课堂验收.cmd”。本机专用窗口可直接续接 B；上方导航提供本地回放、隔离的剪贴底稿、两个真实插件实例与离线证据。独立启动层只暴露专用会话投影，保留旧版运行方式。课堂材料与启动器属于 A 的后续增量，详见 release/RELEASE.md。
+
 ## 启动本地看板
 
 解压候选包，在 `release/loginsight-board/` 下运行 `.\app\replay.cmd`（macOS/Linux 使用 `sh app/replay.sh`）。需要 Java 17；浏览器打开终端所示回环地址。断网演示直接打开 `http://127.0.0.1:8080/?mode=demo`，无需启动 Codex、登录、构建或导入。实时入口为同一地址的 `/`。构建与启动均从源码根目录执行时，先运行 `mvn -B -ntp clean verify`；发行目录已附构建产物。
