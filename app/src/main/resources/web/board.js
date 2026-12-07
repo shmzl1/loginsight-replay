@@ -481,7 +481,7 @@ $('download').onclick = () => {
   );
   const a = el('a');
   a.href = url;
-  a.download = 'LogInsight-上下文.md';
+  a.download = 'CodexTrace-上下文.md';
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
   $('feedback').textContent = '已导出 Markdown';

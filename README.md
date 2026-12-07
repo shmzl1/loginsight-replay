@@ -1,10 +1,14 @@
-# LogInsight · Codex 任务看板
+# CodexTrace
+
+Codex 本地任务看板
 
 第 15 组课程项目。新版在原 Java 本地服务中增加 Codex 会话读取、轮次用量、历史搜索与上下文导出。首页为任务看板，右上角“应用故障回放”进入原文本和 JSONL 界面。[系统设计](docs/DESIGN.docx) · [原仓库](https://github.com/shmzl1/loginsight-replay)
 
 ## 第 15 组课堂验收
 
-解压课堂包后，双击顶层“启动课堂验收.cmd”。本机专用窗口可直接续接 B；上方导航提供本地回放、隔离的剪贴底稿、两个真实插件实例与离线证据。独立启动层只暴露专用会话投影，保留旧版运行方式。课堂材料与启动器属于 A 的后续增量，详见 release/RELEASE.md。
+在 VS Code 打开工程，在集成终端运行 `mvn -B -ntp clean verify`，再运行 `.\app\replay.cmd`。打开终端显示的回环地址。在 **Codex 扩展侧栏**继续验收会话，浏览器每 3 秒读取新写入的 rollout。需要停止服务时在该终端按 Ctrl+C。课堂步骤见 [A 单人操作单](classroom/guide.html)。
+
+看板默认读取 `CODEX_HOME/sessions`，未设置时读取用户目录下的 `.codex/sessions`。本机 VS Code 扩展使用的 Windows 目录与其目录联接目标指向同一存储。专用窗口的终端环境可用 `CODEXTRACE_SESSION_ID` 限定到一段会话；该本机绑定不入库。其他会话可在「离线演示」中用公开样例检索。仓库地址及 Java/Maven 的兼容标识沿用原值。
 
 ## 启动本地看板
 
@@ -16,9 +20,11 @@
 
 **两分钟演示。** 选择离线演示，选中「整理发布验收清单」，播放至命令与第二轮用量出现。查看 60,527 个累计 Token，点击第一轮再返回第二轮。点「查历史」，键入「筛选」，选 list-lab 的第一轮。加选下一轮，预览命令和 OPEN 输出；复制到空白底稿后导出 Markdown 对照。重置会恢复同一组真实事件。三份公开样例来自独立干净工程。[来源与人工核对值](samples/codex/README.md)
 
-## 新版增量与验证
+## 版本与验证
 
-本分支由 A 使用 AI 辅助开发，在原工程上增加 plugins/codex、Java 看板查询和网页；原四人的 v0.1.0 贡献记录保留如下。建议由队友在候选 PR 上复核解析、计量和复制边界，实际结果以 GitHub Review 为准。
+课堂正式版 v0.2.0 对应 main 提交 `aea6f1293d3ee9f27cabf0513ba768609d6b4ade`。[正式版 CI](https://github.com/shmzl1/loginsight-replay/actions/runs/47787270375)。本次展示名和插件实机验收属于后续工作区改动。
+
+本分支由 A 使用 AI 辅助开发，在原工程上增加 plugins/codex、Java 看板查询和网页；原四人的 v0.1.0 贡献记录保留如下。历史 #12 已先进入看板分支、#11 随后合入 main；实际审查以 GitHub 上已有记录为准。
 
 独立插件构建顺序为 `mvn -pl api -am install`、`mvn -f plugins/codex/pom.xml clean package`。插件通过原 LogParser SPI 注册 codex 格式，使用 SelectiveLogParser 扩展读取可展示记录，app 的 runtime 依赖负责将独立 JAR 带入发行目录。原 JSONL JAR 仍可通过第二个启动参数启停。
 

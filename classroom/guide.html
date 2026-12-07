@@ -1,16 +1,14 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>A单人10分钟课堂验收操作单</title><style>body{font:16px/1.5 "Microsoft YaHei",sans-serif;color:#18392f;max-width:1260px;margin:18px auto;padding:0 16px}h1{font-size:23px;margin:0}p{margin:5px 0}table{border-collapse:collapse;width:100%;margin:10px 0}th,td{text-align:left;vertical-align:top;border:1px solid #baccc3;padding:7px}th{background:#e4f0e9}td:first-child{white-space:nowrap}strong{color:#075b48}footer{font-size:14px} @media print{body{font-size:11pt}tr{break-inside:avoid}}</style>
-<h1>第 15 组 · A 单人 10 分钟课堂验收操作单</h1>
-<p>双击「启动课堂验收.cmd」。Edge 首页只列课堂 A、B，默认打开 B。全程由 A 操作和主讲。</p>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>CodexTrace · A单人10分钟课堂验收操作单</title><style>body{font:16px/1.5 "Microsoft YaHei",sans-serif;color:#18392f;max-width:1260px;margin:18px auto;padding:0 16px}h1{font-size:23px;margin:0}p{margin:5px 0}table{border-collapse:collapse;width:100%;margin:10px 0}th,td{text-align:left;vertical-align:top;border:1px solid #baccc3;padding:7px}th{background:#e4f0e9}td:first-child{white-space:nowrap}strong{color:#075b48}footer{font-size:14px} @media print{body{font-size:11pt}tr{break-inside:avoid}}</style>
+<h1>CodexTrace · A 单人 10 分钟课堂验收操作单</h1>
+<p><b>Codex 本地任务看板</b>　使用已打开的 VS Code 专用窗口和 Edge。服务由项目根目录的 PowerShell 集成终端启动。</p>
 <table><thead><tr><th>时间</th><th>我点什么或输入什么</th><th>屏幕会出现什么</th><th>我讲哪一句</th></tr></thead><tbody>
-<tr><td>0:00–0:45</td><td>指左栏两个任务，再指中间状态和用量。</td><td>两个专用会话，分别显示最后动作与真实 Token。</td><td>同时做几个任务，我要知道现在在做什么、用了多少，以及上次怎么做的。</td></tr>
-<tr><td>0:45–1:30</td><td>指 B 的时间线、用量条和右侧「查历史」。</td><td>按轮次查看；查历史时当前任务保留。</td><td>用量取累计快照；本轮结束，不代表整项工作完成。</td></tr>
-<tr><td>1:30–2:35</td><td>点「继续会话 B」，输入下面的固定句，按 Enter，再点「返回看板」。</td><td>B 增加真实新轮次或动作；有计量记录后数字才更新。</td><td>这是恢复同一段 Codex 会话，本机日志有新行，看板就会刷新。</td></tr>
-<tr><td>2:35–3:35</td><td>在 B 点「查历史」，搜<strong>筛选按钮</strong>。点来源为课堂任务列表、标题「给任务列表加状态筛选按钮」、标有<strong>第 1 轮</strong>的结果。</td><td>右栏打开 A 第一轮，当前任务仍是 B。</td><td>我们命中的是当时那一轮，不用从聊天开头找。</td></tr>
-<tr><td>3:35–5:00</td><td>加勾<strong>第 2 轮 · 下一轮</strong>。点「复制上下文」→ 顶部「粘贴到空白记事本」；切回 Edge 点「导出 Markdown」→「打开导出」。看完关闭新标签或切回原窗口。</td><td>两轮要求连在一起，包括“每个按钮显示任务数量，切换时保持原顺序”。下载内容与预览相同。</td><td>我可以把以前的要求带走；只复制自己选中的轮次。</td></tr>
-<tr><td>5:00–5:45</td><td>「基础文本」→「导入 campus.txt」→ 点 08:00 错误柱 → 选 R-17。</td><td>1 条 ERROR，时间线 3 项。</td><td>这是没有加载 JSONL 插件的基础实例。</td></tr>
-<tr><td>5:45–7:00</td><td>「JSONL 扩展」→「导入两份样例」→ 点 08:00 → 选 R-17 → 点「获取连接超时」→「导入坏行文件」。</td><td>2 条 ERROR、5 项；右侧是 quota.jsonl 第 2 行。bad.txt 第 2 行报错，之前的 5 项与原文仍在。</td><td>另一实例只多挂了插件 JAR。每份文件完整解析后才入库。</td></tr>
-<tr><td>7:00–8:00</td><td>「四人分工」，从 A 讲到 D，再指 #7 的发现、修订、复核。</td><td>四人实际贡献、交叉审查及 A 的看板增量。</td><td>A 管契约，B 做回放，C 写插件，D 做网页；#7 的 JAR 来源断言经过了复核。</td></tr>
-<tr><td>8:00–10:00</td><td>「任务书对照」。点“本机对照输出”讲故意改错，再返回表格，点“本次课堂包记录”。</td><td>任务证据、失败后恢复的测试，以及分版本的提交、CI、验收记录。</td><td>正式 v0.1.0 有 Tag；新版按候选提交验收，队友 Review 独立留痕。</td></tr>
+<tr><td>0:00–1:30</td><td>指向 Edge 的实时看板、当前任务、轮次列表和 Token 用量。</td><td>验收会话「CodexTrace 侧栏验收」，已保留两轮实测记录。</td><td>我在 VS Code 工作，看板只读本机扩展写入的日志。</td></tr>
+<tr><td>1:30–2:40</td><td>切到 VS Code 的 <b>Codex 侧栏</b>，在已打开会话发送：<strong>课堂手动验收。请只回复“收到”，不读写文件。</strong> 然后切回 Edge。</td><td>通常在下一次 3 秒轮询看到新一轮；用量事件到达后数字更新，回复结束后标为“本轮已结束”。</td><td>刚才的输入来自插件，同一会话 ID 串起了新增轮次。</td></tr>
+<tr><td>2:40–5:00</td><td>点「离线演示」→「播放」。在「整理发布验收清单」点「查历史」，搜「筛选」，选 list-lab 的第 1 轮，加选第 2 轮。核对预览，再复制粘贴或导出 Markdown。</td><td>搜索结果来自另一段公开会话，预览与导出包含同样的两轮内容。</td><td>实时验收只显示专用记录；跨会话检索用公开样例展示。</td></tr>
+<tr><td>5:00–5:45</td><td>点右上角「应用故障回放」，选 <code>samples/campus.txt</code> 并导入，点 08:00 时段选 R-17。</td><td>1 条 ERROR、3 项事件。</td><td>基础解析器可以独立使用。</td></tr>
+<tr><td>5:45–7:00</td><td>在项目根目录的另一个 VS Code 终端运行下方插件命令，打开新服务的 /replay；依次导入 campus.txt 和 quota.jsonl，点「获取连接超时」。再导入 <code>classroom/bad.txt</code>。</td><td>2 条 ERROR、5 项；右侧定位 quota.jsonl 第 2 行。坏行文件报第 2 行错误，原数据保留。</td><td>可选插件扩充同一请求时间线，每个文件完整解析后才提交。</td></tr>
+<tr><td>7:00–8:00</td><td>打开<a href="evidence/contributions.html">四人分工表</a>，讲 #7 的提出意见、修订、复核。</td><td>本地贡献记录和具体审查案例。</td><td>公开接口让核心、解析插件和网页能分别开发与审查。</td></tr>
+<tr><td>8:00–10:00</td><td>打开<a href="evidence/requirements.html">任务书对照</a>，解释故意改错与恢复，并区分历史交付和本次实机验证。</td><td>本地证据页。v0.2.0 的提交与 CI 见项目 README 的版本记录。</td><td>历史包有自己的版本凭据；今天演示的是当前工作区的 CodexTrace。</td></tr>
 </tbody></table>
-<p><strong>B 的固定句：</strong>只查看当前页面，告诉我搜索框的占位文字，不修改文件。</p>
-<footer>实时无响应：点顶栏「本地回放」，然后在 B 中按「播放」，接着从 2:35 搜索。网页打不开：双击同目录「课堂验收备用录屏.mp4」。重新双击启动入口可重置本次样例与空白底稿；「停止课堂验收.cmd」结束本次课堂进程。</footer></html>
+<p><b>终端命令</b>　首次构建 <code>mvn -B -ntp clean verify</code>；启动看板 <code>.\app\replay.cmd</code>。单独启动带 JSONL 的实例：<code>.\app\replay.cmd 8081 plugins/jsonl/target/loginsight-jsonl-0.1.0-SNAPSHOT.jar</code>。</p>
+<footer>使用启动终端显示的 127.0.0.1 地址。结束服务在对应终端按 Ctrl+C。模型暂未返回时可点「离线演示」继续操作。</footer></html>

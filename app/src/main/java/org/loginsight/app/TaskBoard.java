@@ -26,6 +26,7 @@ final class TaskBoard {
     private final SelectiveLogParser parser;
     private final Path sessions;
     private final Path demos;
+    private final String sessionId;
     private final Map<Path, Cursor> files = new HashMap<>();
     private final List<DemoEvent> tape = new ArrayList<>();
     private int initial;
@@ -62,6 +63,7 @@ final class TaskBoard {
         String home = System.getenv("CODEX_HOME");
         Path base = home == null || home.isBlank() ? Path.of(System.getProperty("user.home"), ".codex") : Path.of(home);
         sessions = Path.of(System.getProperty("loginsight.sessions", base.resolve("sessions").toString()));
+        sessionId = System.getenv().getOrDefault("CODEXTRACE_SESSION_ID", "").strip();
         demos = Path.of(System.getProperty("loginsight.demo", "samples/codex"));
     }
 
@@ -158,9 +160,12 @@ final class TaskBoard {
             }
             byFile.values().forEach(s -> data.put(s.id, s));
         } else if (Files.isDirectory(sessions)) {
-            loadTitles();
+            if (sessionId.isEmpty()) {
+                loadTitles();
+            }
             try (Stream<Path> all = Files.walk(sessions)) {
                 var paths = all.filter(p -> p.getFileName().toString().startsWith("rollout-")
+                        && (sessionId.isEmpty() || p.getFileName().toString().endsWith("-" + sessionId + ".jsonl"))
                         && p.toString().endsWith(".jsonl") && Files.isRegularFile(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)).toList();
                 files.keySet().retainAll(paths);
                 for (Path path : paths) {
@@ -174,7 +179,9 @@ final class TaskBoard {
                     if (titles.containsKey(cursor.session.id)) {
                         cursor.session.title = titles.get(cursor.session.id);
                     }
-                    data.put(cursor.session.id, cursor.session);
+                    if (sessionId.isEmpty() || sessionId.equals(cursor.session.id)) {
+                        data.put(cursor.session.id, cursor.session);
+                    }
                 }
             }
         }

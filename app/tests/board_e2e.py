@@ -36,6 +36,24 @@ class BoardTests(unittest.TestCase):
                 self.assertTrue(any(h["turn"] == turns[0]["id"] for h in hits))
             self.assertEqual(initial, board())
 
+    def test_live_session_filter_matches_filename_and_metadata(self):
+        sample = (ROOT / "samples/codex/atlas-ui.jsonl").read_text(encoding="utf-8")
+        sid = json.loads(sample.splitlines()[0])["payload"]["id"]
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp, "sessions")
+            directory.mkdir()
+            allowed = directory / f"rollout-acceptance-{sid}.jsonl"
+            allowed.write_text(sample, encoding="utf-8")
+            (directory / "rollout-other.jsonl").write_text(sample.replace(sid, "another-session"), encoding="utf-8")
+            with patch.dict(os.environ, {"CODEX_HOME": tmp, "CODEXTRACE_SESSION_ID": sid}), server() as address:
+                status, data = query(address, "board", mode="live")
+                self.assertEqual(status, 200)
+                self.assertEqual([s["id"] for s in data["sessions"]], [sid])
+                allowed.unlink()
+                query(address, "board", mode="live")
+                allowed.write_text(sample.replace(sid, "wrong-session-id"), encoding="utf-8")
+                self.assertEqual(query(address, "board", mode="live")[1]["sessions"], [])
+
     def test_live_refresh_partial_write_duplicate_usage_and_state(self):
         records = [json.loads(line) for line in (ROOT / "samples/codex/atlas-ui.jsonl").read_text(
             encoding="utf-8").splitlines()]
