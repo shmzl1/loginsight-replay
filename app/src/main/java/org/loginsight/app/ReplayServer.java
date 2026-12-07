@@ -16,6 +16,7 @@ import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.loginsight.api.LogParser;
 import org.loginsight.api.ParseException;
 import org.loginsight.core.ParserRegistry;
 import org.loginsight.core.replay.ReplayAnalyzer;
@@ -128,6 +129,7 @@ public final class ReplayServer {
             JSONObject result = switch (path) {
                 case "/api/board" -> board.query(data);
                 case "/api/import" -> importFile(data);
+                case "/api/turn-log" -> turnLog(data);
                 case "/api/buckets" -> buckets();
                 case "/api/requests" -> new JSONObject().put("failedRequestIds",
                         new JSONArray(new ReplayAnalyzer(records).failedRequestIds(
@@ -148,26 +150,49 @@ public final class ReplayServer {
     }
 
     private JSONObject importFile(JSONObject data) {
+        var parser = parsers.select(data.getString("format"));
+        List<ReplayRecord> imported = parseFile(data, parser, Long.toString(importOrder + 1), importOrder);
+        records.addAll(imported);
+        importOrder++;
+        return buckets().put("imported", imported.size());
+    }
+
+    private JSONObject turnLog(JSONObject data) {
+        LogParser parser;
+        try {
+            parser = parsers.select("jsonl");
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("未启用 JSONL 解析插件", ex);
+        }
+        var events = parseFile(data, parser, "turn-log", 0);
+        var result = new JSONArray();
+        long errors = 0;
+        for (ReplayRecord event : events) {
+            result.put(eventJson(event));
+            if ("ERROR".equals(event.level())) {
+                errors++;
+            }
+        }
+        return new JSONObject().put("file", data.getString("file")).put("events", result).put("errors", errors);
+    }
+
+    private static List<ReplayRecord> parseFile(JSONObject data, LogParser parser, String sourceId, long order) {
         String file = data.getString("file");
         String content = data.getString("content");
         if (file.isBlank() || content.isEmpty()) {
             throw new IllegalArgumentException("请选择非空日志文件");
         }
-        var parser = parsers.select(data.getString("format"));
         List<ReplayRecord> imported = new ArrayList<>();
-        String sourceId = Long.toString(importOrder + 1);
         int line = 0;
         for (String raw : content.lines().toList()) {
             line++;
             try {
-                imported.add(ReplayRecord.from(parser.parse(raw), sourceId, file, line, raw, importOrder));
+                imported.add(ReplayRecord.from(parser.parse(raw), sourceId, file, line, raw, order));
             } catch (ParseException | IllegalArgumentException ex) {
                 throw new IllegalArgumentException(file + " 第 " + line + " 行：" + ex.getMessage(), ex);
             }
         }
-        records.addAll(imported);
-        importOrder++;
-        return buckets().put("imported", imported.size());
+        return imported;
     }
 
     private JSONObject buckets() {
@@ -180,13 +205,17 @@ public final class ReplayServer {
     private JSONObject timeline(String requestId) {
         var events = new JSONArray();
         for (ReplayRecord event : new ReplayAnalyzer(records).timeline(requestId)) {
-            events.put(new JSONObject().put("timestamp", event.timestamp().toString())
-                    .put("requestId", event.requestId()).put("service", event.service())
-                    .put("level", event.level()).put("message", event.message())
-                    .put("sourceId", event.sourceId()).put("sourceFile", event.sourceFile())
-                    .put("lineNumber", event.lineNumber()).put("rawLine", event.rawLine()));
+            events.put(eventJson(event));
         }
         return new JSONObject().put("timeline", events);
+    }
+
+    private static JSONObject eventJson(ReplayRecord event) {
+        return new JSONObject().put("timestamp", event.timestamp().toString())
+                .put("requestId", event.requestId()).put("service", event.service())
+                .put("level", event.level()).put("message", event.message())
+                .put("sourceId", event.sourceId()).put("sourceFile", event.sourceFile())
+                .put("lineNumber", event.lineNumber()).put("rawLine", event.rawLine());
     }
 
     private static void asset(HttpExchange exchange, String file, String type) throws IOException {

@@ -12,4 +12,8 @@
 
 `token_usage_record.usage` 是一次响应的用量，`turn_token_usage` 是该轮截至此时的累计值，`thread_token_usage` 是会话累计值。稍后的 `event_msg.token_count` 也可能携带同一累计值。表中取最终快照，缓存输入已包含在输入计数中。最后的 `task_complete` 标记本轮结束。样例中没有请求审批的事件。
 
-课堂演示可先看 release-notes，再在旁边查「筛选」。list-lab 第一轮运行的命令输出恰有两行：`OPEN   Filter toolbar` 与 `OPEN   Keyboard focus`；第二轮有空态验收说明。将两轮一起选入预览即可核对来源与上下文。
+## Token 排查课堂演示
+
+在当前 VS Code 验收会话「Token 显示验收」提出柱顶读数与日志不一致的现象。切到验收看板，搜索「可信的上一轮累计值」，点旧对话「只修当前会话的 Token 显示」第 1 轮，加选第 2 轮，再复制到当前 VS Code 会话并继续追问。演示时由操作者完成粘贴和追问。
+
+[token-history/rollout-token-history-demo.jsonl](token-history/rollout-token-history-demo.jsonl) 按课堂用途将一次已验证的排查节选分为「怎样定位」和「实际结果」两轮。第一轮保留用户原始关键词、对照方法与修复前读数。第二轮保留已核实的日志值和页面值，项目名已脱敏。验收看板单独加载这份历史样例，默认样例及原有 list-lab 测试场景沿用原目录。

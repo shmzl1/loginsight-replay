@@ -1,0 +1,3 @@
+{"timestamp":"2026-05-12T08:00:00Z","requestId":"TEST-17","service":"api-tests","level":"INFO","message":"开始运行接口测试"}
+{"timestamp":"2026-05-12T08:00:01Z","requestId":"TEST-17","service":"orders-api","level":"INFO","message":"收到测试请求，正在查询订单"}
+{"timestamp":"2026-05-12T08:00:04Z","requestId":"TEST-17","service":"api-tests","level":"ERROR","message":"请求超时，等待响应超过 3 秒"}

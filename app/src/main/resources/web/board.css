@@ -525,6 +525,26 @@ h1 {
 .execution-records > summary {
   font-weight: 600;
 }
+.turn-log {
+  margin: 10px 0 4px;
+}
+.run-log-status {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.run-log-row {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.run-log-row > summary > * {
+  margin-right: 12px;
+}
+.run-log-row > pre {
+  margin: 4px 0;
+}
+.run-log-error > summary > strong {
+  color: #a21a1a;
+}
 .event h3 {
   display: flex;
   align-items: center;

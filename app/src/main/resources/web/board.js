@@ -419,6 +419,79 @@ async function details() {
   if (follow || !j.turns.some((t) => t.id === turn)) turn = j.turns.at(-1)?.id || '';
   await renderDetail();
 }
+const turnLogs = new Map();
+
+function showTurnLog(container, state) {
+  container.replaceChildren();
+  if (!state) return;
+  if (state.message) {
+    container.append(el('p', state.message, 'run-log-status'));
+    return;
+  }
+  const { file, events, errors } = state.result;
+  container.append(el('p', file + ' · ' + events.length + ' 条事件、' + errors + ' 条 ERROR', 'run-log-status'));
+  for (const event of events) {
+    const row = el('details', '', 'run-log-row' + (event.level === 'ERROR' ? ' run-log-error' : ''));
+    const summary = el('summary');
+    summary.append(
+      el('time', event.timestamp),
+      el('span', event.service),
+      el('strong', event.level),
+      el('span', event.message),
+    );
+    row.append(summary, el('p', '第 ' + event.lineNumber + ' 行'), el('pre', event.rawLine, 'event-body'));
+    container.append(row);
+  }
+}
+
+function turnLogControls(turnKey) {
+  const controls = el('div', '', 'turn-log');
+  const picker = el('input');
+  picker.type = 'file';
+  picker.accept = '.jsonl';
+  picker.hidden = true;
+  const choose = btn('导入运行日志', () => picker.click());
+  const result = el('div', '', 'turn-log-result');
+  result.setAttribute('aria-live', 'polite');
+  showTurnLog(result, turnLogs.get(turnKey));
+  picker.onchange = async () => {
+    const file = picker.files[0];
+    picker.value = '';
+    if (!file) return;
+    // A detached picker still owns the round it was created for.
+    const state = { message: '正在导入 ' + file.name + '…' };
+    turnLogs.set(turnKey, state);
+    refreshResult();
+    try {
+      if (!file.name.toLowerCase().endsWith('.jsonl')) throw Error('请选择 .jsonl 文件');
+      if (file.size > 8 * 1024 * 1024) throw Error('日志文件超过 8 MiB');
+      const content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      const response = await fetch('/api/turn-log', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ file: file.name, content }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error || '导入失败');
+      state.result = data;
+      state.message = '';
+    } catch (error) {
+      state.message = error.message;
+    }
+    refreshResult();
+
+    function refreshResult() {
+      const dest = $('events');
+      if (dest.dataset.turn === turnKey && turnLogs.get(turnKey) === state) {
+        const current = dest.querySelector('.turn-log-result');
+        if (current) showTurnLog(current, state);
+      }
+    }
+  };
+  controls.append(choose, picker, result);
+  return controls;
+}
+
 async function renderDetail() {
   const j = detailData;
   if (!j || j.session.id !== selected) return;
@@ -444,17 +517,18 @@ async function renderDetail() {
   if (!tid) return;
   const r = await api('turn', { session: id, turn: tid });
   if (v !== epoch || id !== selected || tid !== turn) return;
-  const key = JSON.stringify([id, r.turn]);
+  const turnKey = JSON.stringify([mode, id, tid]);
+  const key = JSON.stringify([turnKey, r.turn]);
   if (key === eventKey) return;
   eventKey = key;
   const dest = $('events');
-  const turnKey = JSON.stringify([id, tid]);
-  const executionWasOpen =
-    dest.dataset.turn === turnKey && dest.querySelector('.execution-records')?.open;
+  const previousExecution =
+    dest.dataset.turn === turnKey ? dest.querySelector('.execution-records') : null;
+  const controls = previousExecution?.querySelector('.turn-log') || turnLogControls(turnKey);
   dest.dataset.turn = turnKey;
   dest.replaceChildren();
   const execution = el('details', '', 'execution-records');
-  execution.open = Boolean(executionWasOpen);
+  execution.open = Boolean(previousExecution?.open);
   execution.append(el('summary', '执行记录'));
   for (const p of r.turn.parts) {
     const box = el('article', '', 'event ' + ({ command: 'cmd', output: 'out' }[p.kind] || ''));
@@ -473,8 +547,9 @@ async function renderDetail() {
     const parent = p.kind === 'user' || p.kind === 'assistant' ? dest : execution;
     parent.append(box);
   }
-  if (execution.children.length > 1) dest.append(execution);
   if (!r.turn.parts.length) empty(dest, '本轮尚无可展示的消息。');
+  execution.append(controls);
+  dest.append(execution);
 }
 $('openSample').onclick = () => switchMode('demo');
 $('newTurn').onclick = () => {
