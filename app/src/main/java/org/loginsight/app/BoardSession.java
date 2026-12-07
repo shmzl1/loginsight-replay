@@ -37,8 +37,10 @@ final class BoardSession {
         final String time;
         final List<JSONObject> parts = new ArrayList<>();
         final Long baseline;
+        Long cumulative;
         Long usage;
         boolean measured;
+        boolean finished;
         Turn(String id, String time, Long baseline) {
             this.id = id;
             this.time = time;
@@ -78,7 +80,8 @@ final class BoardSession {
         if (turn.equals("-")) {
             return;
         }
-        Turn t = turns.computeIfAbsent(turn, key -> new Turn(key, timestamp, total));
+        Long baseline = current != null && current.finished ? current.cumulative : null;
+        Turn t = turns.computeIfAbsent(turn, key -> new Turn(key, timestamp, baseline));
         if (current == null || kind.equals("start") || kind.equals("context")) {
             current = t;
         }
@@ -94,7 +97,8 @@ final class BoardSession {
             case "usage" -> {
                 if (f.has("total")) {
                     long value = f.getLong("total");
-                    if (!t.measured && t.baseline != null && value >= t.baseline) {
+                    t.cumulative = value;
+                    if (!t.measured && t.baseline != null && value > t.baseline) {
                         t.usage = value - t.baseline;
                     }
                     total = value;
@@ -105,6 +109,9 @@ final class BoardSession {
                 }
             }
             case "start", "end", "aborted" -> {
+                if (!kind.equals("start")) {
+                    t.finished = true;
+                }
                 if (current == t) {
                     if (kind.equals("start")) {
                         startedTurn = t.id;

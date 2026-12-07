@@ -73,6 +73,7 @@ final class TaskBoard {
         long modified;
         int invalid;
         boolean excluded;
+        boolean hasSessionMetadata;
         Cursor(Path path) {
             session = new BoardSession(path.getFileName().toString());
         }
@@ -87,6 +88,7 @@ final class TaskBoard {
         }
         if (size < c.offset || (size == c.offset && modified != c.modified)) {
             c.excluded = false;
+            c.hasSessionMetadata = false;
             c.offset = 0;
             c.invalid = 0;
             c.session = new BoardSession(path.getFileName().toString());
@@ -117,7 +119,15 @@ final class TaskBoard {
                             c.modified = modified;
                             return;
                         }
-                        event.ifPresent(c.session::apply);
+                        if (event.isPresent()) {
+                            ParsedEvent record = event.get();
+                            if (!record.service().equals("session") || !c.hasSessionMetadata) {
+                                c.session.apply(record);
+                                if (record.service().equals("session")) {
+                                    c.hasSessionMetadata = true;
+                                }
+                            }
+                        }
                     } catch (ParseException ex) {
                         c.invalid++;
                     }
