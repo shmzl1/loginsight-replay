@@ -1,0 +1,217 @@
+package org.loginsight.app;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Stream;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.loginsight.api.ParseException;
+import org.loginsight.api.ParsedEvent;
+import org.loginsight.api.SelectiveLogParser;
+import org.loginsight.core.ParserRegistry;
+
+final class TaskBoard {
+    private final SelectiveLogParser parser;
+    private final Path sessions;
+    private final Path demos;
+    private final Map<Path, Cursor> files = new HashMap<>();
+    private final List<DemoEvent> tape = new ArrayList<>();
+    private int initial;
+    private boolean demoLoaded;
+    private final Map<String, String> titles = new HashMap<>();
+    private long indexModified = -1;
+
+    private void loadTitles() throws IOException {
+        Path index = sessions.resolveSibling("session_index.jsonl");
+        if (!Files.isRegularFile(index)) {
+            return;
+        }
+        long modified = Files.getLastModifiedTime(index).toMillis();
+        if (modified == indexModified) {
+            return;
+        }
+        try (BufferedReader lines = Files.newBufferedReader(index)) {
+            for (String line; (line = lines.readLine()) != null;) {
+                try {
+                    JSONObject entry = new JSONObject(line);
+                    if (!entry.optString("thread_name").isBlank()) {
+                        titles.put(entry.getString("id"), entry.getString("thread_name"));
+                    }
+                } catch (org.json.JSONException ignored) {
+                    // The index can be appended while the board is refreshing.
+                }
+            }
+        }
+        indexModified = modified;
+    }
+
+    TaskBoard(ParserRegistry registry) {
+        parser = (SelectiveLogParser) registry.select("codex");
+        String home = System.getenv("CODEX_HOME");
+        Path base = home == null || home.isBlank() ? Path.of(System.getProperty("user.home"), ".codex") : Path.of(home);
+        sessions = Path.of(System.getProperty("loginsight.sessions", base.resolve("sessions").toString()));
+        demos = Path.of(System.getProperty("loginsight.demo", "samples/codex"));
+    }
+
+    private static final class Cursor {
+        BoardSession session;
+        long offset;
+        long modified;
+        int invalid;
+        Cursor(Path path) {
+            session = new BoardSession(path.getFileName().toString());
+        }
+    }
+    private record DemoEvent(Path source, ParsedEvent event) { }
+
+    private void refresh(Path path, Cursor c) throws IOException {
+        long size = Files.size(path);
+        long modified = Files.getLastModifiedTime(path).toMillis();
+        if (size == c.offset && modified == c.modified) {
+            return;
+        }
+        if (size < c.offset || (size == c.offset && modified != c.modified)) {
+            c.offset = 0;
+            c.invalid = 0;
+            c.session = new BoardSession(path.getFileName().toString());
+        }
+        try (FileChannel channel = FileChannel.open(path)) {
+            channel.position(c.offset);
+            var bytes = Channels.newInputStream(channel);
+            var line = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[32768];
+            for (int length; (length = bytes.read(buffer)) != -1;) {
+                int start = 0;
+                for (int i = 0; i < length; i++) {
+                    if (buffer[i] != '\n') {
+                        continue;
+                    }
+                    line.write(buffer, start, i - start);
+                    try {
+                        parser.readEvent(line.toString(StandardCharsets.UTF_8)).ifPresent(c.session::apply);
+                    } catch (ParseException ex) {
+                        c.invalid++;
+                    }
+                    c.offset += line.size() + 1L;
+                    line.reset();
+                    start = i + 1;
+                }
+                line.write(buffer, start, length - start);
+            }
+            // A writer may still be appending the final UTF-8 line. Re-read it on the next poll.
+        }
+        c.modified = modified;
+    }
+
+    private void loadDemo() throws IOException {
+        if (demoLoaded || !Files.isDirectory(demos)) {
+            return;
+        }
+        List<DemoEvent> loaded = new ArrayList<>();
+        try (Stream<Path> paths = Files.list(demos)) {
+            for (Path p : paths.filter(f -> f.toString().endsWith(".jsonl")).sorted().toList()) {
+                try (BufferedReader lines = Files.newBufferedReader(p)) {
+                    for (String line; (line = lines.readLine()) != null;) {
+                        try {
+                            parser.readEvent(line).ifPresent(e -> loaded.add(new DemoEvent(p, e)));
+                        } catch (ParseException ex) {
+                            throw new IOException("离线样例无法解析", ex);
+                        }
+                    }
+                }
+            }
+        }
+        loaded.sort(Comparator.comparing(e -> e.event().timestamp()));
+        // Start at the last recorded user request, with earlier turns available for search.
+        for (int i = 0; i < loaded.size(); i++) {
+            DemoEvent d = loaded.get(i);
+            if (d.event().service().equals("user")) {
+                initial = i + 1;
+            }
+        }
+        tape.addAll(loaded);
+        demoLoaded = true;
+    }
+
+    JSONObject query(JSONObject request) throws IOException {
+        Map<String, BoardSession> data = new LinkedHashMap<>();
+        int invalid = 0;
+        int step = 0;
+        if (request.optString("mode").equals("demo")) {
+            loadDemo();
+            step = Math.max(0, Math.min(tape.size(), request.optInt("step", initial)));
+            var byFile = new LinkedHashMap<Path, BoardSession>();
+            for (DemoEvent d : tape.subList(0, step)) {
+                byFile.computeIfAbsent(d.source(), p -> new BoardSession(p.getFileName().toString())).apply(d.event());
+            }
+            byFile.values().forEach(s -> data.put(s.id, s));
+        } else if (Files.isDirectory(sessions)) {
+            loadTitles();
+            try (Stream<Path> all = Files.walk(sessions)) {
+                var paths = all.filter(p -> p.getFileName().toString().startsWith("rollout-")
+                        && p.toString().endsWith(".jsonl") && Files.isRegularFile(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)).toList();
+                files.keySet().retainAll(paths);
+                for (Path path : paths) {
+                    Cursor cursor = files.computeIfAbsent(path, Cursor::new);
+                    try {
+                        refresh(path, cursor);
+                    } catch (IOException ex) {
+                        invalid++;
+                    }
+                    invalid += cursor.invalid;
+                    if (titles.containsKey(cursor.session.id)) {
+                        cursor.session.title = titles.get(cursor.session.id);
+                    }
+                    data.put(cursor.session.id, cursor.session);
+                }
+            }
+        }
+        JSONObject result = new JSONObject().put("step", step).put("initial", initial)
+                .put("length", tape.size()).put("invalid", invalid);
+        BoardSession selected = data.get(request.optString("session"));
+        String action = request.optString("action", "list");
+        if (action.equals("list")) {
+            JSONArray list = new JSONArray();
+            data.values().stream().filter(s -> !s.turns.isEmpty())
+                    .sorted(Comparator.comparing((BoardSession s) -> s.time).reversed()
+                            .thenComparing(s -> s.id)).forEach(s -> list.put(s.summary()));
+            return result.put("sessions", list);
+        }
+        if (action.equals("search")) {
+            String q = request.optString("q").strip().toLowerCase(Locale.ROOT);
+            var hits = new ArrayList<JSONObject>();
+            if (!q.isBlank()) {
+                data.values().stream().filter(s -> s != selected).forEach(s -> s.search(q, hits));
+            }
+            hits.sort(Comparator.comparingInt((JSONObject h) -> h.getInt("score")).reversed()
+                    .thenComparing(h -> h.getString("time"), Comparator.reverseOrder()));
+            return result.put("hits", new JSONArray(hits.subList(0, Math.min(100, hits.size()))))
+                    .put("found", hits.size());
+        }
+        if (selected == null) {
+            throw new IllegalArgumentException("会话尚未载入");
+        }
+        if (action.equals("detail")) {
+            JSONArray turns = new JSONArray();
+            selected.turns.values().forEach(t -> turns.put(t.json(false)));
+            return result.put("session", selected.summary()).put("turns", turns);
+        }
+        BoardSession.Turn turn = selected.turns.get(request.optString("turn"));
+        if (!action.equals("turn") || turn == null) {
+            throw new IllegalArgumentException("未找到所选轮次");
+        }
+        return result.put("turn", turn.json(true));
+    }
+}

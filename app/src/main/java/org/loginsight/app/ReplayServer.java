@@ -27,9 +27,11 @@ public final class ReplayServer {
     private final ParserRegistry parsers;
     private final List<ReplayRecord> records = new ArrayList<>();
     private long importOrder;
+    private final TaskBoard board;
 
     private ReplayServer(ClassLoader loader) {
         parsers = new ParserRegistry(loader);
+        board = new TaskBoard(parsers);
     }
 
     public static void main(String[] args) throws IOException {
@@ -75,7 +77,11 @@ public final class ReplayServer {
                 return;
             }
             switch (path) {
-                case "/" -> asset(exchange, "index.html", "text/html");
+                case "/" -> asset(exchange, "board.html", "text/html");
+                case "/board-font.ttf" -> asset(exchange, "board-font.ttf", "font/ttf");
+                case "/board.css" -> asset(exchange, "board.css", "text/css");
+                case "/board.js" -> asset(exchange, "board.js", "text/javascript");
+                case "/replay" -> asset(exchange, "index.html", "text/html");
                 case "/app.css" -> asset(exchange, "app.css", "text/css");
                 case "/app.js" -> asset(exchange, "app.js", "text/javascript");
                 default -> error(exchange, 404, "页面不存在");
@@ -101,6 +107,7 @@ public final class ReplayServer {
             String body = StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
             var data = new JSONObject(body);
             JSONObject result = switch (path) {
+                case "/api/board" -> board.query(data);
                 case "/api/import" -> importFile(data);
                 case "/api/buckets" -> buckets();
                 case "/api/requests" -> new JSONObject().put("failedRequestIds",

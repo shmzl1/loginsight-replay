@@ -67,7 +67,7 @@ class ReplayEndToEnd(unittest.TestCase):
 
     def test_plugin_off_and_invalid_import(self):
         with server() as address:
-            for route, text in [("/", "请求时间线"), ("/app.js", "event.rawLine"), ("/app.css", ".raw")]:
+            for route, text in [("/replay", "请求时间线"), ("/app.js", "event.rawLine"), ("/app.css", ".raw")]:
                 with urlopen(address + route, timeout=5) as response:
                     self.assertIn(text, response.read().decode("utf-8"))
             self.assertEqual(upload(address, "campus.txt", "text")[0], 200)

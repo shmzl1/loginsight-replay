@@ -8,6 +8,7 @@
     <module>api</module>
     <module>core</module>
     <module>plugins/jsonl</module>
+    <module>plugins/codex</module>
     <module>app</module>
   </modules>
   <properties>
