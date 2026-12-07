@@ -57,7 +57,7 @@ async function run() {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(address + '/?mode=demo');
-    await page.locator('.task.active').waitFor();
+    await page.locator('#events article').first().waitFor();
     const heading = await page.locator('#title').textContent();
     if (evidence) fs.mkdirSync(evidence, { recursive: true });
     const snap = async (name) => {
