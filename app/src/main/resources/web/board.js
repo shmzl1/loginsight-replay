@@ -419,79 +419,6 @@ async function details() {
   if (follow || !j.turns.some((t) => t.id === turn)) turn = j.turns.at(-1)?.id || '';
   await renderDetail();
 }
-const turnLogs = new Map();
-
-function showTurnLog(container, state) {
-  container.replaceChildren();
-  if (!state) return;
-  if (state.message) {
-    container.append(el('p', state.message, 'run-log-status'));
-    return;
-  }
-  const { file, events, errors } = state.result;
-  container.append(el('p', file + ' · ' + events.length + ' 条事件、' + errors + ' 条 ERROR', 'run-log-status'));
-  for (const event of events) {
-    const row = el('details', '', 'run-log-row' + (event.level === 'ERROR' ? ' run-log-error' : ''));
-    const summary = el('summary');
-    summary.append(
-      el('time', event.timestamp),
-      el('span', event.service),
-      el('strong', event.level),
-      el('span', event.message),
-    );
-    row.append(summary, el('p', '第 ' + event.lineNumber + ' 行'), el('pre', event.rawLine, 'event-body'));
-    container.append(row);
-  }
-}
-
-function turnLogControls(turnKey) {
-  const controls = el('div', '', 'turn-log');
-  const picker = el('input');
-  picker.type = 'file';
-  picker.accept = '.jsonl';
-  picker.hidden = true;
-  const choose = btn('导入运行日志', () => picker.click());
-  const result = el('div', '', 'turn-log-result');
-  result.setAttribute('aria-live', 'polite');
-  showTurnLog(result, turnLogs.get(turnKey));
-  picker.onchange = async () => {
-    const file = picker.files[0];
-    picker.value = '';
-    if (!file) return;
-    // A detached picker still owns the round it was created for.
-    const state = { message: '正在导入 ' + file.name + '…' };
-    turnLogs.set(turnKey, state);
-    refreshResult();
-    try {
-      if (!file.name.toLowerCase().endsWith('.jsonl')) throw Error('请选择 .jsonl 文件');
-      if (file.size > 8 * 1024 * 1024) throw Error('日志文件超过 8 MiB');
-      const content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
-      const response = await fetch('/api/turn-log', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ file: file.name, content }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw Error(data.error || '导入失败');
-      state.result = data;
-      state.message = '';
-    } catch (error) {
-      state.message = error.message;
-    }
-    refreshResult();
-
-    function refreshResult() {
-      const dest = $('events');
-      if (dest.dataset.turn === turnKey && turnLogs.get(turnKey) === state) {
-        const current = dest.querySelector('.turn-log-result');
-        if (current) showTurnLog(current, state);
-      }
-    }
-  };
-  controls.append(choose, picker, result);
-  return controls;
-}
-
 async function renderDetail() {
   const j = detailData;
   if (!j || j.session.id !== selected) return;
@@ -524,7 +451,6 @@ async function renderDetail() {
   const dest = $('events');
   const previousExecution =
     dest.dataset.turn === turnKey ? dest.querySelector('.execution-records') : null;
-  const controls = previousExecution?.querySelector('.turn-log') || turnLogControls(turnKey);
   dest.dataset.turn = turnKey;
   dest.replaceChildren();
   const execution = el('details', '', 'execution-records');
@@ -548,8 +474,7 @@ async function renderDetail() {
     parent.append(box);
   }
   if (!r.turn.parts.length) empty(dest, '本轮尚无可展示的消息。');
-  execution.append(controls);
-  dest.append(execution);
+  if (execution.children.length > 1) dest.append(execution);
 }
 $('openSample').onclick = () => switchMode('demo');
 $('newTurn').onclick = () => {
@@ -697,7 +622,7 @@ async function openHit(hit) {
       all,
       document.createTextNode(
         ' 第 ' +
-          (context.index.indexOf(t.id) + 1) +
+          (t.ordinal ?? (context.index.indexOf(t.id) + 1)) +
           ' 轮 · ' +
           (t.id === hit.turn
             ? '命中轮次'
@@ -766,7 +691,7 @@ function preview() {
   for (const t of c.items) {
     const selectedParts = c.checks.get(t.id);
     if (!selectedParts.size) continue;
-    parts.push('## 第 ' + (c.index.indexOf(t.id) + 1) + ' 轮 · ' + t.time);
+    parts.push('## 第 ' + (t.ordinal ?? (c.index.indexOf(t.id) + 1)) + ' 轮 · ' + t.time);
     t.parts.forEach((p, i) => {
       if (selectedParts.has(i)) parts.push('### ' + (labels[p.kind] || p.kind) + '\n\n' + p.text);
     });
@@ -777,7 +702,7 @@ function preview() {
     : '';
   const content = raw.replace(/\r\n?/g, '\n');
   $('preview').textContent = content;
-  $('copy').disabled = $('download').disabled = !content;
+  $('copy').disabled = $('download').disabled = $('downloadShared').disabled = !content;
   $('feedback').textContent = '';
 }
 $('copy').onclick = async () => {
@@ -788,16 +713,79 @@ $('copy').onclick = async () => {
     $('feedback').textContent = '剪贴板不可用，可导出 Markdown。';
   }
 };
-$('download').onclick = () => {
-  const url = URL.createObjectURL(
-    new Blob([$('preview').textContent], { type: 'text/markdown;charset=utf-8' }),
-  );
+function downloadText(content, name, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const a = el('a');
   a.href = url;
-  a.download = 'CodexTrace-上下文.md';
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+$('download').onclick = () => {
+  downloadText($('preview').textContent, 'CodexTrace-上下文.md', 'text/markdown;charset=utf-8');
   $('feedback').textContent = '已导出 Markdown';
+};
+
+function redactSharedText(value) {
+  return value
+    .replace(/\bfile:\/\/[^\s"'<>]+/giu, '[本机路径]')
+    .replace(/(?:\b[A-Z]:[\\/]|\\\\)(?:[^\r\n"'<>\x60，。；）]+[\\/])*[^\s"'<>\x60，。；）]*/giu, '[本机路径]')
+    .replace(/\/(?:Users|home|mnt|private|tmp|var|etc|opt|workspace)\/[^\s"'<>\x60，。；）]+/giu, '[本机路径]')
+    .replace(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/giu, '[账户已隐去]')
+    .replace(/\b(?:sk-|gh[pousr]_|github_pat_)[\w-]{12,}\b|\bbearer\s+\S+/giu, '[凭据已隐去]')
+    .replace(/\b(?:account_id|user_id|username)\s*[:=]\s*["']?[\w.@-]+/giu, '[账户已隐去]');
+}
+
+$('downloadShared').onclick = () => {
+  const c = context;
+  if (!c) return;
+  const rows = [];
+  const title = redactSharedText(c.s.title).trim() || '共享会话';
+  for (const turn of c.items) {
+    const round = turn.ordinal ?? (c.index.indexOf(turn.id) + 1);
+    for (const [i, part] of turn.parts.entries()) {
+      if (!c.checks.get(turn.id).has(i) || !part.text.trim()) continue;
+      rows.push(JSON.stringify({
+        timestamp: part.time || turn.time,
+        requestId: 'round-' + round,
+        service: 'codextrace-share-v1',
+        level: 'INFO',
+        message: JSON.stringify({ title, role: part.kind, text: redactSharedText(part.text) }),
+      }));
+    }
+  }
+  if (!rows.length) return;
+  downloadText(rows.join('\n') + '\n', 'CodexTrace-会话片段.jsonl', 'application/x-ndjson;charset=utf-8');
+  $('feedback').textContent = '已导出会话片段';
+};
+
+$('importShared').onclick = () => $('sharedFile').click();
+$('sharedFile').onchange = async () => {
+  const picker = $('sharedFile');
+  const file = picker.files[0];
+  picker.value = '';
+  if (!file) return;
+  const status = $('sharedStatus');
+  $('importShared').disabled = true;
+  status.textContent = '正在导入 ' + file.name + '…';
+  try {
+    if (!file.name.toLowerCase().endsWith('.jsonl')) throw Error('请选择 .jsonl 会话片段');
+    if (file.size > 8 * 1024 * 1024) throw Error('会话片段超过 8 MiB');
+    const content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+    const response = await fetch('/api/shared-session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ file: file.name, content }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || '导入失败');
+    status.textContent = '已导入「' + data.title + '」，共 ' + data.turns + ' 轮';
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    $('importShared').disabled = false;
+  }
 };
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeHistory();

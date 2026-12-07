@@ -14,20 +14,26 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 import org.loginsight.api.ParseException;
 import org.loginsight.api.ParsedEvent;
 import org.loginsight.api.SelectiveLogParser;
 import org.loginsight.core.ParserRegistry;
+import org.loginsight.core.replay.ReplayRecord;
 
 final class TaskBoard {
+    private static final Set<String> SHARE_ROLES = Set.of("user", "assistant", "command", "output", "waiting");
     private final SelectiveLogParser parser;
     private final Path sessions;
     private final Path demos;
     private final String sessionId;
     private final Map<Path, Cursor> files = new HashMap<>();
+    private final Map<String, BoardSession> sharedSessions = new LinkedHashMap<>();
     private final List<DemoEvent> tape = new ArrayList<>();
     private int initial;
     private boolean demoLoaded;
@@ -179,6 +185,48 @@ final class TaskBoard {
         demoLoaded = true;
     }
 
+    JSONObject importShared(List<ReplayRecord> records, String content) {
+        String id = "shared:" + UUID.nameUUIDFromBytes(content.getBytes(StandardCharsets.UTF_8));
+        BoardSession fragment = new BoardSession(id);
+        fragment.project = "外部导入";
+        String title = null;
+        int previousRound = 0;
+        for (ReplayRecord record : records) {
+            try {
+                if (!record.service().equals("codextrace-share-v1")
+                        || !"INFO".equals(record.level())
+                        || !record.requestId().matches("round-[1-9][0-9]*")) {
+                    throw new IllegalArgumentException("请选择 CodexTrace 导出的会话片段");
+                }
+                int round = Integer.parseInt(record.requestId().substring("round-".length()));
+                JSONObject entry = new JSONObject(record.message());
+                String entryTitle = entry.getString("title");
+                String role = entry.getString("role");
+                String text = entry.getString("text");
+                if (round < previousRound || entryTitle.isBlank() || text.isBlank()
+                        || !SHARE_ROLES.contains(role) || (title != null && !title.equals(entryTitle))) {
+                    throw new IllegalArgumentException("标题、轮次或发言内容无效");
+                }
+                title = entryTitle;
+                previousRound = round;
+                fragment.title = title;
+                BoardSession.Turn turn = fragment.turns.computeIfAbsent(record.requestId(),
+                        key -> new BoardSession.Turn(key, record.timestamp().toString(), null));
+                turn.sourceOrdinal = round;
+                turn.parts.add(new JSONObject().put("kind", role).put("text", text)
+                        .put("time", record.timestamp().toString()));
+            } catch (JSONException | IllegalArgumentException ex) {
+                throw new IllegalArgumentException(record.sourceFile() + " 第 " + record.lineNumber()
+                        + " 行：" + ex.getMessage(), ex);
+            }
+        }
+        if (fragment.turns.isEmpty()) {
+            throw new IllegalArgumentException("会话片段没有内容");
+        }
+        sharedSessions.put(id, fragment);
+        return new JSONObject().put("title", title).put("turns", fragment.turns.size());
+    }
+
     JSONObject query(JSONObject request) throws IOException {
         Map<String, BoardSession> data = new LinkedHashMap<>();
         int invalid = 0;
@@ -222,7 +270,6 @@ final class TaskBoard {
         }
         JSONObject result = new JSONObject().put("step", step).put("initial", initial)
                 .put("length", tape.size()).put("invalid", invalid);
-        BoardSession selected = data.get(request.optString("session"));
         String action = request.optString("action", "list");
         if (action.equals("list")) {
             JSONArray list = new JSONArray();
@@ -234,6 +281,8 @@ final class TaskBoard {
             }
             return result.put("sessions", list);
         }
+        data.putAll(sharedSessions);
+        BoardSession selected = data.get(request.optString("session"));
         if (action.equals("search")) {
             String q = request.optString("q").strip().toLowerCase(Locale.ROOT);
             var hits = new ArrayList<JSONObject>();

@@ -39,6 +39,7 @@ final class BoardSession {
         final Long baseline;
         Long cumulative;
         Long usage;
+        Integer sourceOrdinal;
         boolean measured;
         boolean finished;
         Turn(String id, String time, Long baseline) {
@@ -52,6 +53,9 @@ final class BoardSession {
             String name = parts.stream().filter(p -> p.getString("kind").equals("user"))
                     .map(p -> p.getString("text")).findFirst().orElse("");
             j.put("title", name.lines().findFirst().orElse("").strip());
+            if (sourceOrdinal != null) {
+                j.put("ordinal", sourceOrdinal);
+            }
             if (details) {
                 j.put("parts", new JSONArray(parts));
             }
@@ -203,7 +207,8 @@ final class BoardSession {
             }
             if (score > 0) {
                 hits.add(new JSONObject().put("session", id).put("turn", t.id).put("project", project)
-                        .put("ordinal", ordinal).put("title", title).put("time", t.time).put("excerpt", excerpt).put("score", score));
+                        .put("ordinal", t.sourceOrdinal == null ? ordinal : t.sourceOrdinal)
+                        .put("title", title).put("time", t.time).put("excerpt", excerpt).put("score", score));
             }
         }
     }

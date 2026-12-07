@@ -129,7 +129,7 @@ public final class ReplayServer {
             JSONObject result = switch (path) {
                 case "/api/board" -> board.query(data);
                 case "/api/import" -> importFile(data);
-                case "/api/turn-log" -> turnLog(data);
+                case "/api/shared-session" -> importSharedSession(data);
                 case "/api/buckets" -> buckets();
                 case "/api/requests" -> new JSONObject().put("failedRequestIds",
                         new JSONArray(new ReplayAnalyzer(records).failedRequestIds(
@@ -157,23 +157,14 @@ public final class ReplayServer {
         return buckets().put("imported", imported.size());
     }
 
-    private JSONObject turnLog(JSONObject data) {
+    private JSONObject importSharedSession(JSONObject data) {
         LogParser parser;
         try {
             parser = parsers.select("jsonl");
         } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("未启用 JSONL 解析插件", ex);
+            throw new IllegalArgumentException("未启用 JSONL 导入插件", ex);
         }
-        var events = parseFile(data, parser, "turn-log", 0);
-        var result = new JSONArray();
-        long errors = 0;
-        for (ReplayRecord event : events) {
-            result.put(eventJson(event));
-            if ("ERROR".equals(event.level())) {
-                errors++;
-            }
-        }
-        return new JSONObject().put("file", data.getString("file")).put("events", result).put("errors", errors);
+        return board.importShared(parseFile(data, parser, "shared", 0), data.getString("content"));
     }
 
     private static List<ReplayRecord> parseFile(JSONObject data, LogParser parser, String sourceId, long order) {
