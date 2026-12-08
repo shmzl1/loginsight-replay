@@ -1,104 +1,58 @@
 # CodexTrace
 
-CodexTrace 是一个运行在本机的 Codex 任务看板。它把多个会话放在同一页，让你查看**哪个任务还在运行、每一轮用了多少 Token、上次解决类似问题时说了什么**。找到有用的几轮后，可以复制到当前对话、下载 Markdown，或导出片段分享给同学。
+CodexTrace 是一个本地 Codex 任务看板。它把多个会话放在同一页：看哪个任务还在运行，点一根柱子查看那一轮花了多少 Token，或搜出以前解决类似问题的对话，把有用的几轮带回当前任务。
 
-## 1. 下载并启动
+## 快速开始
 
-| 你手里有什么                                   | 从哪里开始                                                                                         |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| 课程提供的 `15组_CodexTrace.zip`             | 按下面的方式 A 启动已构建的发行物。                                                                |
-| 只有本仓库，或需要体验共享会话导入、分组和删除 | 按方式 B 从当前 `main` 构建。GitHub 的 **Code → Download ZIP** 下载的是源码，也走方式 B。 |
-
-### A. 使用课程发行包
-
-准备 Java 17，先在 PowerShell 输入 `java -version` 确认可以运行。完整解压课程 ZIP，进入 **`15组_CodexTrace\release\CodexTrace`**，确认当前目录里能看到 `app`，再运行：
-
-```powershell
-.\app\replay.cmd
-```
-
-打开终端打印的地址，默认是 [http://127.0.0.1:8080/](http://127.0.0.1:8080/)。保持终端开着，结束时按 **Ctrl+C**。运行发行包不需要 Maven、Node 或 Python。发行包的版本和摘要见包内 `release/RELEASE.md`。
-
-### B. 从 GitHub 源码启动
-
-安装 **JDK 17、Maven 3.9**。在准备存放项目的位置打开 PowerShell：
+**Windows 用户**：安装 JDK 17 和 Maven 3.9，在 PowerShell 中运行以下命令，从当前源码启动带共享会话导入功能的看板。
 
 ```powershell
 git clone https://github.com/shmzl1/loginsight-replay.git
 cd loginsight-replay
 mvn -B -ntp package
+.\app\replay.cmd 8081 plugins/jsonl/target/loginsight-jsonl-0.3.0.jar
 ```
 
-如果使用 **Code → Download ZIP**，解压后在含顶层 `pom.xml` 的目录打开 PowerShell，从 `mvn` 那一行开始。首次构建需要联网下载依赖。看到 `BUILD SUCCESS` 后，在**同一目录**选择一种启动方式：
+构建显示 `BUILD SUCCESS` 后执行最后一行，打开 **[http://127.0.0.1:8081/](http://127.0.0.1:8081/)**。保持终端打开，按 **Ctrl+C** 停止。下次在同一目录执行最后一行即可。如果用 GitHub 的 **Code → Download ZIP** 下载源码，解压后在含顶层 `pom.xml` 的目录执行最后两行。macOS/Linux 将 `.\app\replay.cmd` 换成 `sh app/replay.sh`，参数相同。
 
-| 用途                               | PowerShell 命令                                                           |
-| ---------------------------------- | ------------------------------------------------------------------------- |
-| 看本机任务、逐轮 Token 和历史对话  | `.\app\replay.cmd`                                                      |
-| 同时支持导入同学分享的会话片段     | `.\app\replay.cmd 8081 plugins/jsonl/target/loginsight-jsonl-0.3.0.jar` |
-| 默认端口被占用，让程序选择空闲端口 | `.\app\replay.cmd 0`                                                    |
+**第一次打开没有会话？** 点「离线样例」即可试用。如果你已有本地 Codex 会话，默认读取用户目录下的 `.codex/sessions`；设置了 `CODEX_HOME` 时读取它下面的 `sessions`。自定义位置可在启动命令末尾追加 `--sessions "你的会话目录"`。服务仅监听本机地址。
 
-启动后以终端打印的网址为准。macOS/Linux 可在相同目录用 `sh app/replay.sh` 代替 `.\app\replay.cmd`，其余参数相同。
+## 使用看板
 
-## 2. 第一次使用
+| 你想做什么          | 在看板上怎么操作                                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 看哪些任务在运行    | 打开「实时看板」，在 VS Code 的 Codex 侧栏继续一个会话。看板每 3 秒检查一次本地记录；左侧显示各会话的状态。「本轮已结束」指这一轮已结束，会话仍可继续。 |
+| 看哪轮 Token 用得多 | 选中任务，比较各轮柱高和柱顶读数。点柱子即可对照该轮的提问和回复；右上角显示整个会话的累计用量。                                                        |
+| 找回上次的解决办法  | 在当前任务顶部搜索旧对话里的关键词。点开命中的轮次，按需加选相邻轮、取消无关段落。核对预览后复制到当前 Codex 对话，或下载 Markdown。                    |
 
-| 我想做什么                       | 在页面上怎么操作                                                                                                                                                  |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **看多个任务的状态**       | 打开「实时看板」，在 VS Code 的 Codex 侧栏发送一条消息。看板每 3 秒检查一次本机记录；点击左侧任务卡可查看该会话。「本轮已结束」指当前轮次结束，后续仍可继续对话。 |
-| **看哪一轮用了最多 Token** | 点击任务，对比「逐轮 Token 用量」中的柱子。柱顶是该轮用量，右上方是会话累计用量。点一根柱子可查看对应轮次的提问和回复。                                           |
-| **找回以前的解决办法**     | 选中当前任务，在顶部搜索框输入旧对话里出现过的词。打开其他会话中的命中轮次，按需加选相邻轮、取消无关段落，检查预览后复制到当前 Codex 对话，或下载 Markdown。      |
+### 和同学分享几轮对话
 
-**没有本机记录也能试。** 打开「离线样例」，也可以在终端打印的网址后加 `/?mode=demo`。播放到结束后选 `list-lab`，两轮用量分别为 **30,043** 和 **15,239**，累计 **45,282**。这组固定数字可用于核对图表。[查看样例和来源](samples/codex/README.md)
+1. **发送方**在历史搜索中选好轮次，检查是否含私人信息，点「导出会话片段（JSONL）」。
+2. **接收方**按上面的完整启动命令打开看板。点顶部搜索框 →「导入会话片段」，选择收到的文件。也可以直接试用 [excel-id.jsonl](samples/shared/excel-id.jsonl)。
+3. **查看结果**：左侧「已导入的会话」会出现“Excel 打开 CSV 后学号前导零丢失”。点开可查看两轮原文。样例没有 Token 字段，因此显示「未提供」。
 
-**有记录但列表为空？** 默认读取当前用户的 `.codex/sessions`。设置了 `CODEX_HOME` 时读取其下的 `sessions`。也可用以下命令指定真实目录，`--sessions` 优先级最高：
+此入口接收 CodexTrace 导出的共享片段。导入结果保存在服务内存里，刷新网页仍在，重启服务后要重新导入。卡片上的「删除」只移除看板里的记录，保留原文件和本机 Codex 对话。
 
-```powershell
-.\app\replay.cmd --sessions "D:\CodexData\.codex\sessions"
-```
-
-请把示例路径换成自己的会话目录。如果只显示一个任务，检查启动终端是否设置了筛选变量 `CODEXTRACE_SESSION_ID`。实时看板读取本地记录，离线样例无需登录 Codex。
-
-## 3. 分享和导入会话片段
-
-以下操作对应当前 `main`。共享片段功能在 `v0.3.0` 标签之后加入；需要完整体验时使用**方式 B**，并启用 JSONL 插件。
-
-1. **发送方导出。** 在顶部搜索中打开要分享的历史轮次，勾选需要的内容，核对预览，再点「导出会话片段（JSONL）」。发送前检查其中是否含私人信息。
-2. **接收方导入。** 用方式 B 的插件命令启动，打开打印的网址。点击顶部搜索框，在右侧「历史搜索」中点「导入会话片段」，选择收到的 JSONL 文件。
-3. **检查结果。** 可直接使用仓库中的 [excel-id.jsonl](samples/shared/excel-id.jsonl)。成功后，左侧「已导入的会话」出现 **Excel 打开 CSV 后学号前导零丢失**，中间可切换查看 **2 轮**对话。片段未附带 Token 用量，页面显示「未提供」。
-4. **清除记录。** 点击导入卡片上的「删除」并确认，即可移除本次导入。源文件和本机 Codex 会话保持不变。导入内容保存在当前服务的内存中，刷新网页仍可查看，重启服务后需要重新导入。
-
-**如何验证插件确实生效？** 先用默认命令启动，导入同一份样例会提示「未启用 JSONL 导入插件」。再用带插件 JAR 的命令启动，选择相同文件，即可读出两轮。两次均使用同一份主程序。这里接受的是 CodexTrace 导出的共享片段，文件扩展名相同并不代表任意 JSONL 都符合导入格式。
-
-## 4. 架构与代码入口
-
-浏览器通过本机 HTTP 接口查询 Java 服务。后端有两种数据来源：本机 Codex 日志由 Codex 解析插件读取；外部共享文件由可选 JSONL 插件解析，再按轮次组成会话。两者最终出现在同一个看板中。
+## 项目架构
 
 ```mermaid
 flowchart TB
-    L["本机 Codex 会话日志"] --> R["RolloutParser · 提取消息、轮次和用量"]
-    R --> B["BoardSession.apply · 更新轮次、状态和 Token"]
-    F["用户选择的共享 JSONL"] --> H["ReplayServer.importSharedSession · 接收导入请求"]
-    H --> J["JsonlLogParser.parse · 逐行解析共享记录"]
-    J --> I["TaskBoard.importShared · 按轮次组装共享会话"]
-    B --> Q["TaskBoard.query · 任务列表、轮次详情、跨会话搜索"]
+    L["本机 Codex 会话日志"] --> R["RolloutParser 读取事件"]
+    R --> B["BoardSession 更新轮次、状态和用量"]
+    F["导入共享 JSONL 文件"] --> J["ReplayServer 调用 JSONL 插件逐行解析"]
+    J --> I["TaskBoard 按轮次组装共享会话"]
+    B --> Q["TaskBoard 查询任务、详情和历史记录"]
     I --> Q
-    Q --> W["浏览器看板 · 任务卡、逐轮图表、上下文导出"]
+    Q --> W["浏览器看板展示结果、复制或导出上下文"]
 ```
 
-| 代码入口                                                                                                                                                                        | 职责                                                                                                                    |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| [LogParser.java](api/src/main/java/org/loginsight/api/LogParser.java) · [ParserRegistry.java](core/src/main/java/org/loginsight/core/ParserRegistry.java)                        | 插件用 `format()` 声明格式，用 `parse()` 读取一行。注册器通过 Java `ServiceLoader` 发现实现，按格式选用。         |
-| [RolloutParser.java](plugins/codex/src/main/java/org/loginsight/plugin/codex/RolloutParser.java) · [BoardSession.java](app/src/main/java/org/loginsight/app/BoardSession.java)   | 从 Codex 记录提取事件，归入相应轮次。优先使用日志报告的逐轮用量；只有累计快照且有基准时才计算差值。缺失的用量保留为空。 |
-| [JsonlLogParser.java](plugins/jsonl/src/main/java/org/loginsight/plugin/jsonl/JsonlLogParser.java) · [ReplayServer.java](app/src/main/java/org/loginsight/app/ReplayServer.java) | JSONL 插件独立打成 JAR。导入时宿主选择该插件，逐行解析，并为错误附上来源和行号。                                        |
-| [TaskBoard.java](app/src/main/java/org/loginsight/app/TaskBoard.java) · [board.js](app/src/main/resources/web/board.js)                                                          | 后端读取新增日志、管理和查询会话；前端绘制状态及图表，组织所选上下文并导出。                                            |
+[api](api) 定义解析接口，[core](core) 负责插件发现和基础回放分析。[Codex 插件](plugins/codex) 读取本机日志，[JSONL 插件](plugins/jsonl) 解析导入文件。[app](app) 提供本地 HTTP 服务和网页。模块职责、数据流和测试设计见 [设计文档](docs/DESIGN.docx)。
 
-服务监听 `127.0.0.1`，只读本机 Codex 会话。插件和宿主运行在同一个 JVM 中，更换插件后重启服务。看板展示已有日志中能观察到的状态和用量，不执行 Codex 任务，也不读取远端或归档会话。详细设计见 [DESIGN.docx](docs/DESIGN.docx)。
+## 开发与贡献
 
-## 5. 开发、测试与贡献
+从当前 `main` 创建功能分支。外部贡献者可先 Fork，再克隆自己的仓库。修改代码时补上对应测试，提交 PR 时说明改动、关联 Issue，并写出实际运行过的检查。维护者在 PR 中审查，修改和复核记录保留在同一处。
 
-1. 从方式 B 获取源码。外部贡献者可先 Fork 仓库，再克隆自己的副本；有仓库写权限的成员可直接创建功能分支。
-2. 从最新 `main` 创建分支，例如 `git switch -c feat/my-parser`。在 Issue 中说明问题和预期结果，修改对应模块，并为变化的行为补测试。
-3. 在仓库根目录运行下面的检查。提交后把分支推送到自己的仓库，向本项目的 `main` 开 Pull Request。PR 中写清改了什么、如何复现、运行过哪些测试，并关联 Issue。界面改动可附截图。
-4. 收到 Review 后在同一分支修订，回复处理结果；由审查人复核后合并。
+在**仓库根目录**运行以下检查。后两项需要 Python 3：
 
 ```powershell
 mvn -B -ntp clean verify
@@ -106,22 +60,35 @@ python app/tests/replay_e2e.py
 python app/tests/board_e2e.py
 ```
 
-第一行执行 Maven 多模块构建、JUnit 和 Checkstyle。后两行需要 Python 3，分别验证 HTTP 回放和看板行为。浏览器测试的 Playwright 环境及完整命令见 [CI 配置](.github/workflows/verify.yml)。推送到 `main`、向 `main` 或 `feat/codex-task-board` 提 PR 会触发 CI，结果见 [Actions](https://github.com/shmzl1/loginsight-replay/actions/workflows/verify.yml)。本地 JUnit 报告在各模块的 `target/surefire-reports/`。
+Maven 运行 JUnit、Checkstyle 并构建各模块。两个 Python 脚本分别验证回放接口和看板行为。浏览器复制粘贴、Markdown 导出的回归步骤见 [CI 工作流](.github/workflows/verify.yml)，执行结果见 [Actions](https://github.com/shmzl1/loginsight-replay/actions/workflows/verify.yml)。
 
-### 独立开发解析插件
-
-以 C 的 [JSONL 插件](plugins/jsonl) 为例，实现公开的 `LogParser` 接口，使用唯一的格式名，再把实现类全名写进插件的 [SPI 声明文件](plugins/jsonl/src/main/resources/META-INF/services/org.loginsight.api.LogParser)。插件应依赖公开 API。错误输入通过 `ParseException` 报告；测试应覆盖合法样例、非法输入和从真实插件 JAR 加载三种情况。可参考 [JsonlLogParserTest.java](plugins/jsonl/src/test/java/org/loginsight/plugin/jsonl/JsonlLogParserTest.java)。
-
-在仓库根目录单独构建现有 JSONL 插件：
+**编写解析插件**：实现 [LogParser](api/src/main/java/org/loginsight/api/LogParser.java) 的 `format()` 和 `parse()`，并在插件 JAR 的 `META-INF/services/org.loginsight.api.LogParser` 中登记实现类。可对照 [JSONL 插件源码和测试](plugins/jsonl/src)。在仓库根目录独立构建现有插件：
 
 ```powershell
 mvn -pl api -am install
 mvn -f plugins/jsonl/pom.xml clean package
 ```
 
-已构建主程序时，用方式 B 的插件命令加载新 JAR 即可，无需修改核心源码。看板的共享片段入口固定选用 `jsonl` 并校验共享格式；增加其他业务入口时，应由对应调用方按新格式名选择解析器。
+启动时传入生成的插件 JAR，宿主通过 Java SPI 发现它。使用新格式的业务入口应按其格式名选择解析器；现有共享片段入口选用 `jsonl`。
 
-## 6. 版本与兼容入口
+## 许可证
+
+项目使用 [MIT 许可证](LICENSE)。分发项目代码时请保留版权与许可声明。发行物附 org.json 的 Public Domain 声明，随包字体使用 [SIL Open Font License](app/src/main/resources/META-INF/licenses/NotoSansSC-OFL.txt)。JUnit 5 用于测试，Maven 插件用于构建，Checkstyle 用于代码检查。页面布局参考 Plane 的工作项层次与 AFFiNE 的工作空间导航，界面和交互在本仓库实现。
+
+## 附录：课程验收与分工记录
+
+### 发行物与现场核对
+
+使用课程提供的 `15组_CodexTrace.zip` 时，安装 Java 17，完整解压后进入 `15组_CodexTrace/release/CodexTrace`，运行 `.\app\replay.cmd`，打开终端打印的地址。课程发行包不需要 Maven。源码 ZIP 需要先构建。共享片段的导入、分组和删除在 v0.3.0 标签之后加入，演示这些功能请使用当前源码或包含该功能的发行物。
+
+| 验收项     | 操作与判断依据                                                                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 状态和用量 | 在 VS Code 继续专用会话，观察任务卡与新一轮的用量。离线时播放固定样例到结束，list-lab 的两轮分别为 30,043 和 15,239，累计 45,282。                            |
+| 搜索和导出 | 在验收专用样例中搜索“可信的上一轮累计值”，找到旧对话，选择两轮并复制，粘贴到当前会话。对照预览核对导出的 Markdown。[样例与演示步骤](samples/codex/README.md) |
+| 独立插件   | 从同一构建目录先运行 `.\app\replay.cmd 8080`，用同一份 excel-id.jsonl 导入，应提示未启用 JSONL 插件。再按快速开始的最后一行启动带插件的实例，应能看到两轮。 |
+| 质量与交付 | 打开真实测试断言、对应提交的 CI 和下方的 Review 记录。解压发行物后按包内说明运行，核对 release/RELEASE.md 的版本和摘要。                                      |
+
+### 版本与兼容入口
 
 | 版本                                                             | 内容                                                                                                                   |
 | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -132,7 +99,7 @@ mvn -f plugins/jsonl/pom.xml clean package
 
 原有「故障回放」保留在首页右上角。导入 [campus.txt](samples/campus.txt) 后，`R-17` 有 **3 条事件、1 条 ERROR**；启用 JSONL 插件并追加 [quota.jsonl](samples/quota.jsonl) 后，变为 **5 条事件、2 条 ERROR**。点击「获取连接超时」可定位到 `quota.jsonl` 第 2 行。网页遇到坏行会放弃本次文件导入，保留此前成功导入的数据。
 
-## 7. 团队分工与协作记录
+### 团队分工与协作记录
 
 | 成员 | 主要贡献                                                                                                          | 任务与交付                                                                                                                                                                                                                                                        |
 | ---- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -151,7 +118,3 @@ mvn -f plugins/jsonl/pom.xml clean package
 | D                     | 提交本地 Web 回放、发行启动器与端到端测试，覆盖文本和 JSONL 导入、错误分布、请求时间线和原文定位。[提交 0ea99cf](https://github.com/shmzl1/loginsight-replay/commit/0ea99cf)（Web 回放与启动器）、`6f9b456`（同步 `main` 并解决冲突） · [PR #8](https://github.com/shmzl1/loginsight-replay/pull/8)                                                                     | 审查 [B 的 PR #6](https://github.com/shmzl1/loginsight-replay/pull/6)，核对请求去重和同时间戳排序，[审查通过](https://github.com/shmzl1/loginsight-replay/pull/6#pullrequestreview-5975655677)。                                                                                                                                                                                                | 复用 B 的回放分析接口，用可选插件 JAR 启停 JSONL。Maven 32 项单元测试（core 18、jsonl 14）、2 项 HTTP 端到端测试通过，端到端测试已纳入 CI 的 verify 工作流。Edge 核对了文本第 5 行和 JSONL 第 2 行的完整原文。在 B 的临时副本反转同时间戳事件的行号排序，预期失败 1 项，恢复后 core 18 项测试通过。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 A 的故障注入示例：在临时副本将 ParserRegistry 的重名判断由 > 1 改为 > 2，运行 core 测试时重名用例失败；恢复判断后复跑通过。
-
-## 8. 许可证与第三方材料
-
-项目使用 [MIT 许可证](LICENSE)。分发项目代码时请保留版权与许可声明。发行物附 org.json 的 Public Domain 声明，随包字体使用 [SIL Open Font License](app/src/main/resources/META-INF/licenses/NotoSansSC-OFL.txt)。JUnit 5 用于测试，Maven 插件用于构建，Checkstyle 用于代码检查。页面布局参考 Plane 的工作项层次与 AFFiNE 的工作空间导航，界面和交互在本仓库实现。
