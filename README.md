@@ -1,141 +1,157 @@
 # CodexTrace
 
-Codex 本地任务看板
+CodexTrace 是一个运行在本机的 Codex 任务看板。它把多个会话放在同一页，让你查看**哪个任务还在运行、每一轮用了多少 Token、上次解决类似问题时说了什么**。找到有用的几轮后，可以复制到当前对话、下载 Markdown，或导出片段分享给同学。
 
-## 下载、解压、启动
+## 1. 下载并启动
 
-1. **下载** `15组_CodexTrace.zip`，准备 Java 17 或更新版本。
-2. **解压整个 ZIP**，打开其中的 `15组_CodexTrace/release/CodexTrace` 目录，在这里打开 PowerShell。
-3. **启动** `.\app\replay.cmd`，用浏览器打开终端打印的回环地址。发行包已包含应用、运行依赖、字体、SPI 插件和验收专用样例；运行时无需 Maven、Node 或 Python。
+| 你手里有什么                                   | 从哪里开始                                                                                         |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| 课程提供的 `15组_CodexTrace.zip`             | 按下面的方式 A 启动已构建的发行物。                                                                |
+| 只有本仓库，或需要体验共享会话导入、分组和删除 | 按方式 B 从当前 `main` 构建。GitHub 的 **Code → Download ZIP** 下载的是源码，也走方式 B。 |
 
-缺少 Codex 记录时，页面显示查找的目录，可点「打开本地样例」。想直接演示，可打开同一地址的 `/?mode=demo`。停止服务在终端按 Ctrl+C。
+### A. 使用课程发行包
 
-| 需求 | 从解压根目录执行 |
-| --- | --- |
-| 使用默认目录和端口 | `.\app\replay.cmd` |
-| 自行选择空闲端口 | `.\app\replay.cmd 0` |
-| 自定义已有会话目录（支持空格） | `.\app\replay.cmd --sessions "$HOME\我的 Codex 记录\sessions"` |
-| 指定端口和目录 | `.\app\replay.cmd 8090 --sessions "$HOME\我的 Codex 记录\sessions"` |
-| 启用兼容 JSONL 故障回放 | `.\app\replay.cmd 8081 plugins/jsonl/target/loginsight-jsonl-0.3.0.jar` |
-
-会话目录优先级为 `--sessions`、`CODEX_HOME/sessions`、当前用户主目录的 `.codex/sessions`。应用只读会话，监听 `127.0.0.1`。启动脚本按自身位置寻找运行包和离线数据。源码开发时先在仓库根目录执行 `mvn -B -ntp package`。可在 VS Code 集成终端启动后继续侧栏会话；若终端已设置 `CODEXTRACE_SESSION_ID`，实时模式仅显示指定会话。[工程仓库](https://github.com/shmzl1/loginsight-replay)
-
-**实时看板。** 每 3 秒检查 CODEX_HOME/sessions，未设置时读取用户主目录的 .codex/sessions。服务仅监听 127.0.0.1，按完整 UTF-8 行增量读取，保留未写完的最后一行。项目取自 cwd 的末级目录，会话标题优先取 session_index.jsonl，否则取首条可见用户要求。历史检索覆盖当前已读入的其他会话，按命中内容块数量和时间排序，最多显示 100 个匹配轮次。搜索面板可查看来源、加选相邻轮、取消单段，然后复制或下载完整 Markdown。原始记录只在本机读取。
-
-**状态与计量。** task_started 表示本轮开始，task_complete 只表示本轮结束。仅在看到明确的用户输入请求时显示待处理；未观察到可可靠核对的通用审批或整个任务完成字段。Codex 0.174.0-alpha.17 的 token_usage_record 含响应、轮次和会话快照，直接读取 turn_token_usage / thread_token_usage 的 total_tokens。兼容 token_count 的累计快照；仅在有上一轮累计基线时计算差值。镜像快照不会累加，缓存输入计数不另加。无字段时显示无用量记录。本版面向该结构的本地 rollout，不读取归档或远端会话，不显示内部推理。大型会话首次索引需等待。
-
-**两分钟演示。** 在验收专用会话「Token 显示验收」中遇到同一轮的柱顶数字与日志读数不一致。在验收看板搜索「可信的上一轮累计值」，打开旧对话「只修当前会话的 Token 显示」的第一轮，再加选下一轮。复制两轮上下文，粘贴到当前 VS Code Codex 会话，再追问「按旧记录的方法，先帮我核对这轮的日志、接口和页面，告诉我最先哪里不一致」。[样例来源与课堂步骤](samples/codex/README.md)
-
-## 版本与验证
-
-课堂正式版 v0.2.0 对应 main 提交 `aea6f1293d3ee9f27cabf0513ba768609d6b4ade`。[正式版 CI](https://github.com/shmzl1/loginsight-replay/actions/runs/47787270375)。本次 v0.3.0 交付 CodexTrace 看板与可移植发行目录，最终提交和制品摘要见包内 release/RELEASE.md。
-
-本分支由 A 使用 AI 辅助开发，在原工程上增加 plugins/codex、Java 看板查询和网页；原四人的 v0.1.0 贡献记录保留如下。历史 #12 已先进入看板分支、#11 随后合入 main；实际审查以 GitHub 上已有记录为准。
-
-独立插件构建顺序为 `mvn -pl api -am install`、`mvn -f plugins/codex/pom.xml clean package`。插件通过原 LogParser SPI 注册 codex 格式，使用 SelectiveLogParser 扩展读取可展示记录，app 的 runtime 依赖负责将独立 JAR 带入发行目录。原 JSONL JAR 仍可通过第二个启动参数启停。
-
-本地 Python 回归为 `python app/tests/replay_e2e.py` 和 `python app/tests/board_e2e.py`。浏览器回归为 `node app/tests/board_browser.cjs`，仅开发测试需要 Node、Playwright 和浏览器（Windows 使用 Edge）；CI 安装方式见工作流。断网发行物无需这些测试工具。界面字体子集及其 SIL OFL 许可随包提供。设计参考 Plane 的工作项层次与 AFFiNE 的工作空间导航，页面和交互在本仓库自行实现。
-
-## 团队分工与开工入口
-
-| 成员 | 负责什么 | 第一步做什么 | 完成时怎样验收 | 任务入口 |
-| --- | --- | --- | --- | --- |
-| A · 组长（shmzl1） | 公开解析接口、统一日志模型、SPI 发现与核心调度，维护 CI，组织发布 | 提交解析契约和测试 PR，请 B 审查 | 能发现并选中已注册的解析器；选择未安装的格式时，错误信息包含格式名 | [A · #1](https://github.com/shmzl1/loginsight-replay/issues/1) |
-| B | 基础文本解析、按 requestId 关联事件、时间排序、错误统计与失败请求筛选 | 先审 A 的契约 PR，合并后用文本样例写第一条解析测试 | 不同请求不串线，坏行能定位到文件和行号，同一请求的跨服务事件按时间排列 | [B · #2](https://github.com/shmzl1/loginsight-replay/issues/2) |
-| C | 独立 JSONL 解析插件、SPI 注册、独立打包和插件测试 | 阅读公开契约，对照 JSONL 样例核对字段映射，契约合并后实现插件 | 加入插件 JAR 后可读取 JSONL，核心源码无需改动；坏行有明确反馈，停用插件后基础文本仍可分析 | [C · #3](https://github.com/shmzl1/loginsight-replay/issues/3) |
-| D | 本地网页、文件导入、错误分布图、请求时间线、原始行定位与端到端测试 | 用样例梳理点击流程，与 B 对齐错误时段、失败请求、事件和来源定位所需的字段 | 从错误高峰能点到失败请求，再点到原始文件和行号；导入插件日志后，同一时间线出现新增事件 | [D · #4](https://github.com/shmzl1/loginsight-replay/issues/4) |
-
-**模块边界。** A 维护 `api/`、`org.loginsight.core.ParserRegistry`。#8 在 `ReplayServer.importFile` 复用解析器注册表并完成输入调度。B 在 `org.loginsight.core.text` 实现文本解析，在 `org.loginsight.core.replay` 消费统一记录、关联请求并计算统计结果。A、B 的测试分别放在对应包。C 在 `plugins/jsonl/` 仅使用公开 API 和自身 JSON 依赖，把 JSONL 映射为统一记录。D 在 `app/` 调用 B 的分析结果展示页面。
-
-**协作记录。** [A 的契约 PR #5](https://github.com/shmzl1/loginsight-replay/pull/5) 合并后，B、C、D 分别完成文本回放、JSONL 插件和本地页面。下方成员表记录了审查意见、处理与复核。
-
-**协作与留痕。** 每人使用本人账号，至少完成一项实质代码或测试修改，为该修改开 PR 并关联任务 Issue。交叉审查安排为 **B 审 A、D 审 B、A 审 C、C 审 D**。审查人在 PR 中记录具体意见，作者提交修改或有依据的回应，并记录处理结果。有新提交时由审查人复核，确认后可直接合并，无需组长再次批准。每人至少实际审查一次他人的修改，能解释一条完整运行流程及一项他人接口。实际贡献、审查及处理结果填写在下方“成员贡献与 AI 核验”表。
-
-课程允许 2—4 人。本组四人聚焦一个核心场景、一种 SPI 机制和一个独立扩展，四个 Issue 对应本组分工。
-
-## 兼容入口 · 应用故障回放
-
-兼容 v0.1.0。当前发行目录 `release/CodexTrace/` 内含应用、运行依赖、插件、启动器和样例。安装 Java 17，将 java 加入 PATH，在该目录下打开 PowerShell：
+准备 Java 17，先在 PowerShell 输入 `java -version` 确认可以运行。完整解压课程 ZIP，进入 **`15组_CodexTrace\release\CodexTrace`**，确认当前目录里能看到 `app`，再运行：
 
 ```powershell
 .\app\replay.cmd
 ```
 
-浏览器打开终端显示的地址（默认 http://127.0.0.1:8080），点右上角「应用故障回放」进入 /replay，导入 samples/campus.txt。停止进程后，按下方插件命令重启并重新导入两份日志。macOS/Linux 可从同一目录运行 `sh app/replay.sh`，参数相同。
+打开终端打印的地址，默认是 [http://127.0.0.1:8080/](http://127.0.0.1:8080/)。保持终端开着，结束时按 **Ctrl+C**。运行发行包不需要 Maven、Node 或 Python。发行包的版本和摘要见包内 `release/RELEASE.md`。
 
-从源码构建时，在仓库根目录使用 JDK 17、Maven 3.9 与 Python 3：
+### B. 从 GitHub 源码启动
 
-```sh
-mvn -B -ntp clean verify
-python app/tests/replay_e2e.py
-```
-
-构建后在仓库根目录运行同一启动命令。main 推送及面向 main 的 PR 自动运行 JUnit、Checkstyle 和 HTTP 端到端测试。[CI 工作流](https://github.com/shmzl1/loginsight-replay/actions/workflows/verify.yml)
-
-## v0.1.0 版本说明
-
-首次课程交付包含文本导入、按 UTC 分钟统计错误、按 requestId 跨服务回放、原文定位和可独立打包的 JSONL 插件。网页按文件提交；坏行的文件名及行号用于修正后重试。离线发行物的运行记录与 SHA-256 见交付包里的 release/RELEASE.md。
-
-## 样例与人工核对
-
-先导入 [campus.txt](samples/campus.txt)，再启用插件并导入 [quota.jsonl](samples/quota.jsonl)。两份文件都是虚构的 UTF-8 数据。文本每行前四个空格分隔字段依次为时间、请求、服务和级别，剩余内容为消息。JSONL 每行一个对象，字段见设计初稿。
-
-| 导入数据 | 08:00 UTC 分钟内 ERROR 数 | R-17 时间线（文件和物理行号） |
-| --- | ---: | --- |
-| 仅基础文本 | 1 | campus:1 → campus:3 → campus:5 |
-| 两份日志 | 2 | campus:1 → campus:3 → quota:1 → quota:2 → campus:5 |
-
-两次都应筛出一个失败请求 R-17。R-18 只含 campus 第 2、4 行。选中“获取连接超时”应显示 quota.jsonl 第 2 行完整原文。上方错误分布、中央时间线与右侧深色原文面板都由导入数据驱动。
-
-### B 与 D 的回放数据接口
-
-B 提供下列三组查询结果，D 将它们用于图表、请求选择和原文面板。双方可分别用同一份预期结果写分析断言和页面测试，联调时由页面读取真实结果。
-
-| 查询输入 | 返回字段 | 字段含义 |
-| --- | --- | --- |
-| 当前已导入的日志 | `errorBuckets[]` 中每项含 `minuteStart`、`errorCount` | UTC 分钟起点（ISO 8601）与该分钟 ERROR 事件数（整数）。 |
-| 选中的 `minuteStart` | `failedRequestIds[]` | 该分钟出现 ERROR 的请求标识，字符串去重；无匹配时为空数组。 |
-| 选中的 `requestId` | `timeline[]` | 该请求跨分钟、跨来源的全部事件。每项包含五个解析字段及宿主提供的 `sourceId`（本次导入的来源标识）、`sourceFile`（显示名）、`lineNumber`（从 1 开始的物理行号）、`rawLine`（去掉换行符的原文）。时间升序，同一时刻按导入次序、行号排序。 |
-
-**联调样例。** 依次导入上方两份文件，选择 08:00 UTC 和 R-17。以下为三次查询的预期输出，示例用文件名作来源标识。同名文件分别导入时，宿主须分配不同的 `sourceId`。
-
-```json
-{
-  "errorBuckets": [{"minuteStart": "2026-05-12T08:00:00Z", "errorCount": 2}],
-  "failedRequestIds": ["R-17"],
-  "timeline": [
-    {"timestamp": "2026-05-12T08:00:00Z", "requestId": "R-17", "service": "campus", "level": "INFO", "message": "收到选课请求", "sourceId": "campus.txt", "sourceFile": "campus.txt", "lineNumber": 1, "rawLine": "2026-05-12T08:00:00Z R-17 campus INFO 收到选课请求"},
-    {"timestamp": "2026-05-12T08:00:02Z", "requestId": "R-17", "service": "campus", "level": "INFO", "message": "调用名额服务", "sourceId": "campus.txt", "sourceFile": "campus.txt", "lineNumber": 3, "rawLine": "2026-05-12T08:00:02Z R-17 campus INFO 调用名额服务"},
-    {"timestamp": "2026-05-12T08:00:03Z", "requestId": "R-17", "service": "quota", "level": "INFO", "message": "等待数据库连接", "sourceId": "quota.jsonl", "sourceFile": "quota.jsonl", "lineNumber": 1, "rawLine": "{\"timestamp\":\"2026-05-12T08:00:03Z\",\"requestId\":\"R-17\",\"service\":\"quota\",\"level\":\"INFO\",\"message\":\"等待数据库连接\"}"},
-    {"timestamp": "2026-05-12T08:00:04Z", "requestId": "R-17", "service": "quota", "level": "ERROR", "message": "获取连接超时", "sourceId": "quota.jsonl", "sourceFile": "quota.jsonl", "lineNumber": 2, "rawLine": "{\"timestamp\":\"2026-05-12T08:00:04Z\",\"requestId\":\"R-17\",\"service\":\"quota\",\"level\":\"ERROR\",\"message\":\"获取连接超时\"}"},
-    {"timestamp": "2026-05-12T08:00:05Z", "requestId": "R-17", "service": "campus", "level": "ERROR", "message": "名额服务调用失败", "sourceId": "campus.txt", "sourceFile": "campus.txt", "lineNumber": 5, "rawLine": "2026-05-12T08:00:05Z R-17 campus ERROR 名额服务调用失败"}
-  ]
-}
-```
-
-## 独立插件与导入行为
-
-在仓库根目录运行 `mvn -pl api -am install` 安装公开 API 和父 POM，再执行 `mvn -f plugins/jsonl/pom.xml clean package`。插件通过 `META-INF/services/org.loginsight.api.LogParser` 注册。它是薄 JAR，运行时复用宿主提供的 API 和 org.json。Windows 启用命令如下：
+安装 **JDK 17、Maven 3.9**。在准备存放项目的位置打开 PowerShell：
 
 ```powershell
-.\app\replay.cmd 8080 plugins/jsonl/target/loginsight-jsonl-0.3.0.jar
+git clone https://github.com/shmzl1/loginsight-replay.git
+cd loginsight-replay
+mvn -B -ntp package
 ```
 
-省略插件参数并重启即可停用，重启后重新导入样例，无需修改或重打包宿主。单次导入的 UTF-8 JSON 请求上限为 8 MiB。文本解析器按行报告错误，调用者可以继续送入下一行。网页选择整文件提交：任一行解析失败时显示文件和物理行号，丢弃该文件已暂存的事件，保留先前成功导入的文件。`ReplayServer.importFile` 负责按格式分派、来源标识、文件名、行号和原文，使用 B 的 `ReplayRecord` 存储，页面调用 B 的分析结果。
+如果使用 **Code → Download ZIP**，解压后在含顶层 `pom.xml` 的目录打开 PowerShell，从 `mvn` 那一行开始。首次构建需要联网下载依赖。看到 `BUILD SUCCESS` 后，在**同一目录**选择一种启动方式：
 
-## 成员贡献与 AI 核验
+| 用途                               | PowerShell 命令                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------- |
+| 看本机任务、逐轮 Token 和历史对话  | `.\app\replay.cmd`                                                      |
+| 同时支持导入同学分享的会话片段     | `.\app\replay.cmd 8081 plugins/jsonl/target/loginsight-jsonl-0.3.0.jar` |
+| 默认端口被占用，让程序选择空闲端口 | `.\app\replay.cmd 0`                                                    |
 
-| 姓名/学号（本人补充） | 本人改动及 Commit/PR | 审查他人的改动及结果 | 关键决策与 AI 核验 |
-| --- | --- | --- | --- |
-| A | 初始化；[公开契约与 SPI 发现 PR #5](https://github.com/shmzl1/loginsight-replay/pull/5)、[边界测试 #9](https://github.com/shmzl1/loginsight-replay/pull/9) | 审查 [C 的 #7](https://github.com/shmzl1/loginsight-replay/pull/7#pullrequestreview-6033558052)，复测尾随内容、字段类型和 JAR 来源后[批准合并](https://github.com/shmzl1/loginsight-replay/pull/7#pullrequestreview-6106443290)；[复核 #10 留痕](https://github.com/shmzl1/loginsight-replay/pull/10#pullrequestreview-6214867590)。 | 采用 AI 建议，将测试提供者仅注册在 test 资源中。JDK 17 实测 5 项测试通过，生产 JAR 未包含测试提供者。临时副本改错重名检查后 1 项失败，恢复后全部通过。 |
-| B | [基础文本解析与请求回放](https://github.com/shmzl1/loginsight-replay/tree/feat/text-replay)，提交 `ff31fef` | 审查 [A 的 PR #5](https://github.com/shmzl1/loginsight-replay/pull/5)，提出补充 `format()` 空白或 `null` 测试的意见；PR 已合并到 `main` | 采用将来源、文件、行号和原文保存在回放记录中的建议；用 16 项 Maven 测试和 `campus.txt` 行号核对，结果通过 |
-| C | 分支 `feat/jsonl-plugin`；提交 `5fe8254`（插件实现）、`0774def`（首轮留痕）、`ac43233`（按 A 审查修复三项）、`2487cfe`（合入 main 并解决 README 冲突）；[JSONL 独立解析插件 PR #7](https://github.com/shmzl1/loginsight-replay/pull/7)（关联 Issue #3）。新增 `JsonlLogParser`（格式标识 `jsonl`）、SPI 登记与 14 项测试，其中 JAR 用例改由构建注入真实产物。 | 审查 [D 的 PR #8](https://github.com/shmzl1/loginsight-replay/pull/8)（交叉审查：C 审 D），提出 3 项必改 + 4 项建议：[审查意见](https://github.com/shmzl1/loginsight-replay/pull/8#pullrequestreview-6124936773)。D 同意由审查人直接修订，修订提交 `78e77c0` 逐条落实后[复核通过](https://github.com/shmzl1/loginsight-replay/pull/8#pullrequestreview-6124941326)并合并（main `7f4b780`）。 | 采纳 A 的三条审查意见：尾随内容用 `JSONTokener` 严格拒绝；非字符串字段按公开契约转 `ParseException` 并带字段名；`plugin.jar` 由 surefire 注入、`jar` 目标提前到 `process-test-classes`，测试在隔离类加载器中断言提供者 CodeSource 指向该 JAR。JDK 21（`release` 17）+ Maven 3.9.16 实测 `clean verify` 全绿：core 18 项、jsonl 14 项，Checkstyle 0 违规；独立打包 JAR 仅含插件类与 SPI，未打入 API 与 `org.json`；在 D 的宿主工程跑 `app/tests/replay_e2e.py` 2 项通过（插件启用、停用后文本仍可分析）。故障注入：格式标识改 `json` 失败 3 项，去掉尾随校验失败 2 项，`plugin.jar` 指向不存在文件失败 1 项，恢复后复跑通过。审查 #8 时实测启动器在 Git Bash 下因 MSYS 路径转换报 `ClassNotFoundException`，改为 `cygpath -w` 拼 Windows 风格 classpath，并用 `.gitattributes` 固定 `*.cmd`/`*.sh` 行尾；`app/tests/replay_e2e.py` 已纳入 CI。 |
-| D | 提交本地 Web 回放、发行启动器与端到端测试，覆盖文本和 JSONL 导入、错误分布、请求时间线和原文定位。[提交 0ea99cf](https://github.com/shmzl1/loginsight-replay/commit/0ea99cf)（Web 回放与启动器）、`6f9b456`（同步 `main` 并解决冲突） · [PR #8](https://github.com/shmzl1/loginsight-replay/pull/8) | 审查 [B 的 PR #6](https://github.com/shmzl1/loginsight-replay/pull/6)，核对请求去重和同时间戳排序，[审查通过](https://github.com/shmzl1/loginsight-replay/pull/6#pullrequestreview-5975655677)。 | 复用 B 的回放分析接口，用可选插件 JAR 启停 JSONL。Maven 32 项单元测试（core 18、jsonl 14）、2 项 HTTP 端到端测试通过，端到端测试已纳入 CI 的 verify 工作流。Edge 核对了文本第 5 行和 JSONL 第 2 行的完整原文。在 B 的临时副本反转同时间戳事件的行号排序，预期失败 1 项，恢复后 core 18 项测试通过。 |
+启动后以终端打印的网址为准。macOS/Linux 可在相同目录用 `sh app/replay.sh` 代替 `.\app\replay.cmd`，其余参数相同。
+
+## 2. 第一次使用
+
+| 我想做什么                       | 在页面上怎么操作                                                                                                                                                  |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **看多个任务的状态**       | 打开「实时看板」，在 VS Code 的 Codex 侧栏发送一条消息。看板每 3 秒检查一次本机记录；点击左侧任务卡可查看该会话。「本轮已结束」指当前轮次结束，后续仍可继续对话。 |
+| **看哪一轮用了最多 Token** | 点击任务，对比「逐轮 Token 用量」中的柱子。柱顶是该轮用量，右上方是会话累计用量。点一根柱子可查看对应轮次的提问和回复。                                           |
+| **找回以前的解决办法**     | 选中当前任务，在顶部搜索框输入旧对话里出现过的词。打开其他会话中的命中轮次，按需加选相邻轮、取消无关段落，检查预览后复制到当前 Codex 对话，或下载 Markdown。      |
+
+**没有本机记录也能试。** 打开「离线样例」，也可以在终端打印的网址后加 `/?mode=demo`。播放到结束后选 `list-lab`，两轮用量分别为 **30,043** 和 **15,239**，累计 **45,282**。这组固定数字可用于核对图表。[查看样例和来源](samples/codex/README.md)
+
+**有记录但列表为空？** 默认读取当前用户的 `.codex/sessions`。设置了 `CODEX_HOME` 时读取其下的 `sessions`。也可用以下命令指定真实目录，`--sessions` 优先级最高：
+
+```powershell
+.\app\replay.cmd --sessions "D:\CodexData\.codex\sessions"
+```
+
+请把示例路径换成自己的会话目录。如果只显示一个任务，检查启动终端是否设置了筛选变量 `CODEXTRACE_SESSION_ID`。实时看板读取本地记录，离线样例无需登录 Codex。
+
+## 3. 分享和导入会话片段
+
+以下操作对应当前 `main`。共享片段功能在 `v0.3.0` 标签之后加入；需要完整体验时使用**方式 B**，并启用 JSONL 插件。
+
+1. **发送方导出。** 在顶部搜索中打开要分享的历史轮次，勾选需要的内容，核对预览，再点「导出会话片段（JSONL）」。发送前检查其中是否含私人信息。
+2. **接收方导入。** 用方式 B 的插件命令启动，打开打印的网址。点击顶部搜索框，在右侧「历史搜索」中点「导入会话片段」，选择收到的 JSONL 文件。
+3. **检查结果。** 可直接使用仓库中的 [excel-id.jsonl](samples/shared/excel-id.jsonl)。成功后，左侧「已导入的会话」出现 **Excel 打开 CSV 后学号前导零丢失**，中间可切换查看 **2 轮**对话。片段未附带 Token 用量，页面显示「未提供」。
+4. **清除记录。** 点击导入卡片上的「删除」并确认，即可移除本次导入。源文件和本机 Codex 会话保持不变。导入内容保存在当前服务的内存中，刷新网页仍可查看，重启服务后需要重新导入。
+
+**如何验证插件确实生效？** 先用默认命令启动，导入同一份样例会提示「未启用 JSONL 导入插件」。再用带插件 JAR 的命令启动，选择相同文件，即可读出两轮。两次均使用同一份主程序。这里接受的是 CodexTrace 导出的共享片段，文件扩展名相同并不代表任意 JSONL 都符合导入格式。
+
+## 4. 架构与代码入口
+
+浏览器通过本机 HTTP 接口查询 Java 服务。后端有两种数据来源：本机 Codex 日志由 Codex 解析插件读取；外部共享文件由可选 JSONL 插件解析，再按轮次组成会话。两者最终出现在同一个看板中。
+
+```mermaid
+flowchart TB
+    L["本机 Codex 会话日志"] --> R["RolloutParser · 提取消息、轮次和用量"]
+    R --> B["BoardSession.apply · 更新轮次、状态和 Token"]
+    F["用户选择的共享 JSONL"] --> H["ReplayServer.importSharedSession · 接收导入请求"]
+    H --> J["JsonlLogParser.parse · 逐行解析共享记录"]
+    J --> I["TaskBoard.importShared · 按轮次组装共享会话"]
+    B --> Q["TaskBoard.query · 任务列表、轮次详情、跨会话搜索"]
+    I --> Q
+    Q --> W["浏览器看板 · 任务卡、逐轮图表、上下文导出"]
+```
+
+| 代码入口                                                                                                                                                                        | 职责                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| [LogParser.java](api/src/main/java/org/loginsight/api/LogParser.java) · [ParserRegistry.java](core/src/main/java/org/loginsight/core/ParserRegistry.java)                        | 插件用 `format()` 声明格式，用 `parse()` 读取一行。注册器通过 Java `ServiceLoader` 发现实现，按格式选用。         |
+| [RolloutParser.java](plugins/codex/src/main/java/org/loginsight/plugin/codex/RolloutParser.java) · [BoardSession.java](app/src/main/java/org/loginsight/app/BoardSession.java)   | 从 Codex 记录提取事件，归入相应轮次。优先使用日志报告的逐轮用量；只有累计快照且有基准时才计算差值。缺失的用量保留为空。 |
+| [JsonlLogParser.java](plugins/jsonl/src/main/java/org/loginsight/plugin/jsonl/JsonlLogParser.java) · [ReplayServer.java](app/src/main/java/org/loginsight/app/ReplayServer.java) | JSONL 插件独立打成 JAR。导入时宿主选择该插件，逐行解析，并为错误附上来源和行号。                                        |
+| [TaskBoard.java](app/src/main/java/org/loginsight/app/TaskBoard.java) · [board.js](app/src/main/resources/web/board.js)                                                          | 后端读取新增日志、管理和查询会话；前端绘制状态及图表，组织所选上下文并导出。                                            |
+
+服务监听 `127.0.0.1`，只读本机 Codex 会话。插件和宿主运行在同一个 JVM 中，更换插件后重启服务。看板展示已有日志中能观察到的状态和用量，不执行 Codex 任务，也不读取远端或归档会话。详细设计见 [DESIGN.docx](docs/DESIGN.docx)。
+
+## 5. 开发、测试与贡献
+
+1. 从方式 B 获取源码。外部贡献者可先 Fork 仓库，再克隆自己的副本；有仓库写权限的成员可直接创建功能分支。
+2. 从最新 `main` 创建分支，例如 `git switch -c feat/my-parser`。在 Issue 中说明问题和预期结果，修改对应模块，并为变化的行为补测试。
+3. 在仓库根目录运行下面的检查。提交后把分支推送到自己的仓库，向本项目的 `main` 开 Pull Request。PR 中写清改了什么、如何复现、运行过哪些测试，并关联 Issue。界面改动可附截图。
+4. 收到 Review 后在同一分支修订，回复处理结果；由审查人复核后合并。
+
+```powershell
+mvn -B -ntp clean verify
+python app/tests/replay_e2e.py
+python app/tests/board_e2e.py
+```
+
+第一行执行 Maven 多模块构建、JUnit 和 Checkstyle。后两行需要 Python 3，分别验证 HTTP 回放和看板行为。浏览器测试的 Playwright 环境及完整命令见 [CI 配置](.github/workflows/verify.yml)。推送到 `main`、向 `main` 或 `feat/codex-task-board` 提 PR 会触发 CI，结果见 [Actions](https://github.com/shmzl1/loginsight-replay/actions/workflows/verify.yml)。本地 JUnit 报告在各模块的 `target/surefire-reports/`。
+
+### 独立开发解析插件
+
+以 C 的 [JSONL 插件](plugins/jsonl) 为例，实现公开的 `LogParser` 接口，使用唯一的格式名，再把实现类全名写进插件的 [SPI 声明文件](plugins/jsonl/src/main/resources/META-INF/services/org.loginsight.api.LogParser)。插件应依赖公开 API。错误输入通过 `ParseException` 报告；测试应覆盖合法样例、非法输入和从真实插件 JAR 加载三种情况。可参考 [JsonlLogParserTest.java](plugins/jsonl/src/test/java/org/loginsight/plugin/jsonl/JsonlLogParserTest.java)。
+
+在仓库根目录单独构建现有 JSONL 插件：
+
+```powershell
+mvn -pl api -am install
+mvn -f plugins/jsonl/pom.xml clean package
+```
+
+已构建主程序时，用方式 B 的插件命令加载新 JAR 即可，无需修改核心源码。看板的共享片段入口固定选用 `jsonl` 并校验共享格式；增加其他业务入口时，应由对应调用方按新格式名选择解析器。
+
+## 6. 版本与兼容入口
+
+| 版本                                                             | 内容                                                                                                                   |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| [v0.1.0](https://github.com/shmzl1/loginsight-replay/tree/v0.1.0) | 四人协作完成基础日志解析、独立 JSONL 插件、本地故障回放与端到端验证。                                                  |
+| [v0.2.0](https://github.com/shmzl1/loginsight-replay/tree/v0.2.0) | 加入 Codex 会话看板及课堂演示流程。[该版 CI 记录](https://github.com/shmzl1/loginsight-replay/actions/runs/47787270375) |
+| [v0.3.0](https://github.com/shmzl1/loginsight-replay/tree/v0.3.0) | CodexTrace 看板、可移植发行目录和启动说明。                                                                            |
+| 当前 main                                                        | 在标签版本上继续改进，增加共享片段导入、导入会话分组与删除。                                                           |
+
+原有「故障回放」保留在首页右上角。导入 [campus.txt](samples/campus.txt) 后，`R-17` 有 **3 条事件、1 条 ERROR**；启用 JSONL 插件并追加 [quota.jsonl](samples/quota.jsonl) 后，变为 **5 条事件、2 条 ERROR**。点击「获取连接超时」可定位到 `quota.jsonl` 第 2 行。网页遇到坏行会放弃本次文件导入，保留此前成功导入的数据。
+
+## 7. 团队分工与协作记录
+
+| 成员 | 主要贡献                                                                                                          | 任务与交付                                                                                                                                                                                                                                                        |
+| ---- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A    | 公开解析接口、SPI 发现与调度；后续接入 Codex 日志，完成任务看板、逐轮 Token、历史搜索、上下文导出和共享片段导入。 | [Issue #1](https://github.com/shmzl1/loginsight-replay/issues/1) · [契约 #5](https://github.com/shmzl1/loginsight-replay/pull/5) · [测试 #9](https://github.com/shmzl1/loginsight-replay/pull/9) · [看板 #11](https://github.com/shmzl1/loginsight-replay/pull/11) |
+| B    | 基础文本解析、按请求编号关联事件、回放排序和错误统计。                                                            | [Issue #2](https://github.com/shmzl1/loginsight-replay/issues/2) · [PR #6](https://github.com/shmzl1/loginsight-replay/pull/6)                                                                                                                                     |
+| C    | 独立 JSONL 插件、SPI 注册、输入校验及独立 JAR 测试。                                                              | [Issue #3](https://github.com/shmzl1/loginsight-replay/issues/3) · [PR #7](https://github.com/shmzl1/loginsight-replay/pull/7)                                                                                                                                     |
+| D    | 本地故障回放网页、发行启动器、原文定位和 HTTP 端到端验证。                                                        | [Issue #4](https://github.com/shmzl1/loginsight-replay/issues/4) · [PR #8](https://github.com/shmzl1/loginsight-replay/pull/8)                                                                                                                                     |
+
+### 成员贡献与 AI 核验（原交付记录）
+
+| 姓名/学号（本人补充） | 本人改动及 Commit/PR                                                                                                                                                                                                                                                                                                                                                       | 审查他人的改动及结果                                                                                                                                                                                                                                                                                                                                                                          | 关键决策与 AI 核验                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A                     | 初始化；[公开契约与 SPI 发现 PR #5](https://github.com/shmzl1/loginsight-replay/pull/5)、[边界测试 #9](https://github.com/shmzl1/loginsight-replay/pull/9)                                                                                                                                                                                                                   | 审查 [C 的 #7](https://github.com/shmzl1/loginsight-replay/pull/7#pullrequestreview-6033558052)，复测尾随内容、字段类型和 JAR 来源后[批准合并](https://github.com/shmzl1/loginsight-replay/pull/7#pullrequestreview-6106443290)；[复核 #10 留痕](https://github.com/shmzl1/loginsight-replay/pull/10#pullrequestreview-6214867590)。                                                             | 采用 AI 建议，将测试提供者仅注册在 test 资源中。JDK 17 实测 5 项测试通过，生产 JAR 未包含测试提供者。临时副本改错重名检查后 1 项失败，恢复后全部通过。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| B                     | [基础文本解析与请求回放](https://github.com/shmzl1/loginsight-replay/tree/feat/text-replay)，提交 `ff31fef`                                                                                                                                                                                                                                                               | 审查 [A 的 PR #5](https://github.com/shmzl1/loginsight-replay/pull/5)，提出补充 `format()` 空白或 `null` 测试的意见；PR 已合并到 `main`                                                                                                                                                                                                                                                  | 采用将来源、文件、行号和原文保存在回放记录中的建议；用 16 项 Maven 测试和 `campus.txt` 行号核对，结果通过                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| C                     | 分支 `feat/jsonl-plugin`；提交 `5fe8254`（插件实现）、`0774def`（首轮留痕）、`ac43233`（按 A 审查修复三项）、`2487cfe`（合入 main 并解决 README 冲突）；[JSONL 独立解析插件 PR #7](https://github.com/shmzl1/loginsight-replay/pull/7)（关联 Issue #3）。新增 `JsonlLogParser`（格式标识 `jsonl`）、SPI 登记与 14 项测试，其中 JAR 用例改由构建注入真实产物。 | 审查 [D 的 PR #8](https://github.com/shmzl1/loginsight-replay/pull/8)（交叉审查：C 审 D），提出 3 项必改 + 4 项建议：[审查意见](https://github.com/shmzl1/loginsight-replay/pull/8#pullrequestreview-6124936773)。D 同意由审查人直接修订，修订提交 `78e77c0` 逐条落实后[复核通过](https://github.com/shmzl1/loginsight-replay/pull/8#pullrequestreview-6124941326)并合并（main `7f4b780`）。 | 采纳 A 的三条审查意见：尾随内容用 `JSONTokener` 严格拒绝；非字符串字段按公开契约转 `ParseException` 并带字段名；`plugin.jar` 由 surefire 注入、`jar` 目标提前到 `process-test-classes`，测试在隔离类加载器中断言提供者 CodeSource 指向该 JAR。JDK 21（`release` 17）+ Maven 3.9.16 实测 `clean verify` 全绿：core 18 项、jsonl 14 项，Checkstyle 0 违规；独立打包 JAR 仅含插件类与 SPI，未打入 API 与 `org.json`；在 D 的宿主工程跑 `app/tests/replay_e2e.py` 2 项通过（插件启用、停用后文本仍可分析）。故障注入：格式标识改 `json` 失败 3 项，去掉尾随校验失败 2 项，`plugin.jar` 指向不存在文件失败 1 项，恢复后复跑通过。审查 #8 时实测启动器在 Git Bash 下因 MSYS 路径转换报 `ClassNotFoundException`，改为 `cygpath -w` 拼 Windows 风格 classpath，并用 `.gitattributes` 固定 `*.cmd`/`*.sh` 行尾；`app/tests/replay_e2e.py` 已纳入 CI。 |
+| D                     | 提交本地 Web 回放、发行启动器与端到端测试，覆盖文本和 JSONL 导入、错误分布、请求时间线和原文定位。[提交 0ea99cf](https://github.com/shmzl1/loginsight-replay/commit/0ea99cf)（Web 回放与启动器）、`6f9b456`（同步 `main` 并解决冲突） · [PR #8](https://github.com/shmzl1/loginsight-replay/pull/8)                                                                     | 审查 [B 的 PR #6](https://github.com/shmzl1/loginsight-replay/pull/6)，核对请求去重和同时间戳排序，[审查通过](https://github.com/shmzl1/loginsight-replay/pull/6#pullrequestreview-5975655677)。                                                                                                                                                                                                | 复用 B 的回放分析接口，用可选插件 JAR 启停 JSONL。Maven 32 项单元测试（core 18、jsonl 14）、2 项 HTTP 端到端测试通过，端到端测试已纳入 CI 的 verify 工作流。Edge 核对了文本第 5 行和 JSONL 第 2 行的完整原文。在 B 的临时副本反转同时间戳事件的行号排序，预期失败 1 项，恢复后 core 18 项测试通过。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 A 的故障注入示例：在临时副本将 ParserRegistry 的重名判断由 > 1 改为 > 2，运行 core 测试时重名用例失败；恢复判断后复跑通过。
 
-## 许可、限制与最终交付
+## 8. 许可证与第三方材料
 
-采用 [MIT](LICENSE)，便于教学复用及独立编写插件，分发时保留版权与许可声明。JUnit 5（EPL-2.0）用于测试，Maven 插件（Apache-2.0）用于构建，Checkstyle（LGPL-2.1-or-later）用于检查。发行物附项目 LICENSE 和 org.json 20260814 的 Public Domain 声明。
-
-故障回放入口采用小文件、内存分析和带 requestId 的 UTF-8 日志。看板在本地轮询 Codex 记录。两者均无需数据库、登录或云服务。发行物摘要、Tag 目标和解压验收入口见交付包的 release/RELEASE.md。
+项目使用 [MIT 许可证](LICENSE)。分发项目代码时请保留版权与许可声明。发行物附 org.json 的 Public Domain 声明，随包字体使用 [SIL Open Font License](app/src/main/resources/META-INF/licenses/NotoSansSC-OFL.txt)。JUnit 5 用于测试，Maven 插件用于构建，Checkstyle 用于代码检查。页面布局参考 Plane 的工作项层次与 AFFiNE 的工作空间导航，界面和交互在本仓库实现。
