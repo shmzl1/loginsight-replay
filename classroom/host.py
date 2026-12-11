@@ -282,7 +282,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(409,"请核对固定指令，或等待上一轮结束。")
         if self.path=="/window/pad" and self.headers.get("X-Classroom")=="local":
             room.actions.put((self.path.split("/")[-1],None));return self.reply(200)
-        if self.path not in ("/api/board","/api/import","/api/buckets","/api/requests","/api/timeline"):return self.reply(404)
+        if self.path not in ("/api/board","/api/shared-session","/api/import","/api/buckets","/api/requests","/api/timeline"):return self.reply(404)
         if self.headers.get("Content-Type")!="application/json":return self.reply(415)
         try:n=int(self.headers.get("Content-Length","0"))
         except ValueError:return self.reply(400)
@@ -302,7 +302,7 @@ class Handler(BaseHTTPRequestHandler):
             files=sorted(room.downloads.glob("*.md"),key=lambda p:p.stat().st_mtime,reverse=True)
             text=files[0].read_text(encoding="utf8") if files else "尚未导出。请先点击导出 Markdown。"
             return self.reply(200,'<meta charset=utf-8><title>已导出的 Markdown</title><h2>已导出的 Markdown</h2><pre style="white-space:pre-wrap;font:17px monospace">'+html.escape(text)+'</pre>',"text/html; charset=utf-8")
-        routes={"/board":"/","/basic":"/replay","/plugin":"/replay","/replay":"/replay"}
+        routes={"/board":"/board","/basic":"/replay","/plugin":"/replay","/replay":"/replay"}
         if path in routes or path in ["/board-font.ttf","/board.css","/board.js","/app.js","/app.css"]:
             return self.relay(room.basic if path=="/basic" else room.plugin,routes.get(path,path))
         mapping={"/continue":HERE/"continue.html","/continue.js":HERE/"continue.js","/":HERE/"room.html","/lesson.js":HERE/"lesson.js","/guide.html":HERE/"guide.html",

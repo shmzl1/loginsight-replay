@@ -21,9 +21,9 @@ mvn -B -ntp package
 .\app\replay.cmd 8081 plugins/jsonl/target/loginsight-jsonl-0.3.0.jar
 ```
 
-构建显示 `BUILD SUCCESS` 后执行最后一行，打开 **[http://127.0.0.1:8081/](http://127.0.0.1:8081/)**。保持终端打开，按 **Ctrl+C** 停止。下次在同一目录执行最后一行即可。如果用 GitHub 的 **Code → Download ZIP** 下载源码，解压后在含顶层 `pom.xml` 的目录执行最后两行。macOS/Linux 将 `.\app\replay.cmd` 换成 `sh app/replay.sh`，参数相同。
+构建显示 `BUILD SUCCESS` 后执行最后一行，打开 **[http://127.0.0.1:8081/](http://127.0.0.1:8081/)**，在首页点击 **Codex** 进入任务看板。首页按启动时发现的 Agent 插件列出入口。保持终端打开，按 **Ctrl+C** 停止。下次在同一目录执行最后一行即可。如果用 GitHub 的 **Code → Download ZIP** 下载源码，解压后在含顶层 `pom.xml` 的目录执行最后两行。macOS/Linux 将 `.\app\replay.cmd` 换成 `sh app/replay.sh`，参数相同。
 
-**第一次打开没有会话？** 点「离线样例」即可试用。如果你已有本地 Codex 会话，默认读取用户目录下的 `.codex/sessions`；设置了 `CODEX_HOME` 时读取它下面的 `sessions`。自定义位置可在启动命令末尾追加 `--sessions "你的会话目录"`。服务仅监听本机地址。
+**Codex 看板里没有会话？** 点「离线样例」即可试用。如果你已有本地 Codex 会话，默认读取用户目录下的 `.codex/sessions`；设置了 `CODEX_HOME` 时读取它下面的 `sessions`。自定义位置可在启动命令末尾追加 `--sessions "你的会话目录"`。服务仅监听本机地址。
 
 ## 使用看板
 
@@ -55,6 +55,34 @@ flowchart TB
 ```
 
 [api](api) 定义解析接口，[core](core) 负责插件发现和基础回放分析。[Codex 插件](plugins/codex) 读取本机日志，[JSONL 插件](plugins/jsonl) 解析导入文件。[app](app) 提供本地 HTTP 服务和网页。模块职责、数据流和测试设计见 [设计文档](docs/DESIGN.docx)。
+
+## 如何接入新的 Agent
+
+以 [Codex 的 RolloutParser](plugins/codex/src/main/java/org/loginsight/plugin/codex/RolloutParser.java) 为例。新插件依赖公开 API，实现 [AgentLogParser](api/src/main/java/org/loginsight/api/AgentLogParser.java)，提供 public 无参构造器。普通 JSONL 共享片段继续在看板搜索区导入。
+
+| 方法 | 插件需要提供什么 |
+| --- | --- |
+| `format()`、`displayName()` | 唯一、稳定的格式 ID（例如 `codex`）和首页显示名（例如 `Codex`）。 |
+| `sessionsDirectory()`、`matchesSessionFile(path, sessionId)` | 默认日志目录和文件匹配规则。空 ID 表示读取匹配的所有会话；Codex 匹配 `rollout-*.jsonl`，指定 ID 时还检查文件名后缀。宿主的 `--sessions` 可覆盖默认目录。 |
+| `readEvent(line)` | 解码一行日志，返回 `Optional<ParsedEvent>`；无关行返回空值。时间取自原记录，`requestId` 放轮次 ID，`service` 放事件类别，`message` 放 JSON 正文。例：`user` 事件正文为 `{"kind":"user","text":"原始提问"}`。用 `session` 提供会话 ID 和项目目录，`start/end` 标记轮次边界，`usage` 仅填写已知的 `turnTotal`（本轮累计）及 `total`（会话累计）。 |
+| 可选的 `sessionTitles(sessionsDir)`、`matchesDemoFile(path)` | 解析本插件的标题索引，或指定离线文件规则。默认无标题索引，离线样例位于 `samples/<格式 ID>/`。 |
+
+**登记与构建。** 在插件 JAR 的 `META-INF/services/org.loginsight.api.LogParser` 文件中单独写一行实现类的全限定名；Agent 与普通解析器共用该 SPI。[Codex 注册文件](plugins/codex/src/main/resources/META-INF/services/org.loginsight.api.LogParser) · [插件 POM](plugins/codex/pom.xml)
+
+从仓库根目录执行以下命令，安装同版本的父 POM 和公开 API，再单独构建示例插件。开发自己的插件时，把第二行换成自己模块的 POM 路径。
+
+```powershell
+mvn -B -ntp -pl api -am install
+mvn -B -ntp -f plugins/codex/pom.xml clean package
+```
+
+**加载与查看。** 默认构建已将 Codex 放入 `app/target/lib/`。新增插件须使用不同的格式 ID。停止旧进程，从已构建的仓库根目录运行下例，把第一个 JAR 路径替换为新插件的实际产物。端口后可列多个 JAR，末尾的 JSONL 插件用于共享会话导入。
+
+```powershell
+.\app\replay.cmd 8081 .\plugins\my-agent\target\my-agent.jar .\plugins\jsonl\target\loginsight-jsonl-0.3.0.jar
+```
+
+重启后访问首页，点击新插件的显示名即可进入对应看板；任务、轮次和搜索结果按所选 Agent 查询。Claude Code 可以作为后续扩展按此流程接入。
 
 ## 开发与贡献
 

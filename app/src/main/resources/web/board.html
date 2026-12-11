@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>CodexTrace · Codex 本地任务看板</title>
+    <title>CodexTrace · 本地任务看板</title>
     <link rel="stylesheet" href="/board.css" />
     <script type="module" src="/board.js"></script>
   </head>
@@ -11,7 +11,7 @@
     <header>
       <div class="brand">
         <span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>
-        <div><b>CodexTrace</b><small>Codex 本地任务看板</small></div>
+        <div><b>CodexTrace</b><small id="board-name">本地任务看板</small></div>
       </div>
       <div class="searchbox">
         <button id="history" aria-label="查历史">
@@ -23,7 +23,10 @@
           placeholder="搜索历史对话、命令或输出"
         />
       </div>
-      <a class="legacy" href="/replay">故障回放 ↗</a>
+      <nav class="board-links" aria-label="页面导航">
+        <a class="legacy" href="/" target="_top">Agent 首页</a>
+        <a class="legacy" href="/replay">故障回放 ↗</a>
+      </nav>
     </header>
     <div class="shell">
       <aside class="rail">

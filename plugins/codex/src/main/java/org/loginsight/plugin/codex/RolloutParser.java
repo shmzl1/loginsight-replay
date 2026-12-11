@@ -1,18 +1,90 @@
 package org.loginsight.plugin.codex;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
+import org.loginsight.api.AgentLogParser;
 import org.loginsight.api.ParseException;
 import org.loginsight.api.ParsedEvent;
-import org.loginsight.api.SelectiveLogParser;
 
 /** Reads the public-facing projection of Codex rollout JSONL. */
-public final class RolloutParser implements SelectiveLogParser {
+public final class RolloutParser implements AgentLogParser {
+    private Path titleIndex;
+    private FileTime indexModified;
+    private Map<String, String> titles = Map.of();
+
     @Override
     public String format() {
         return "codex";
+    }
+
+    @Override
+    public String displayName() {
+        return "Codex";
+    }
+
+    @Override
+    public Path sessionsDirectory() {
+        String home = System.getenv("CODEX_HOME");
+        Path base = home == null || home.isBlank() ? Path.of(System.getProperty("user.home"), ".codex") : Path.of(home);
+        return base.resolve("sessions");
+    }
+
+    @Override
+    public boolean matchesSessionFile(Path path, String sessionId) {
+        String name = path.getFileName().toString();
+        return name.startsWith("rollout-") && name.endsWith(".jsonl")
+                && (sessionId.isEmpty() || name.endsWith("-" + sessionId + ".jsonl"));
+    }
+
+    @Override
+    public boolean matchesDemoFile(Path path) {
+        return path.getFileName().toString().endsWith(".jsonl");
+    }
+
+    @Override
+    public synchronized Map<String, String> sessionTitles(Path sessionsDir) throws IOException {
+        Path parent = sessionsDir.toAbsolutePath().normalize().getParent();
+        if (parent == null) {
+            return Map.of();
+        }
+        Path index = parent.resolve("session_index.jsonl");
+        if (!Files.isRegularFile(index)) {
+            titleIndex = null;
+            titles = Map.of();
+            return titles;
+        }
+        FileTime modified = Files.getLastModifiedTime(index);
+        if (index.equals(titleIndex) && modified.equals(indexModified)) {
+            return titles;
+        }
+        Map<String, String> parsed = new HashMap<>();
+        try (BufferedReader lines = Files.newBufferedReader(index)) {
+            for (String line; (line = lines.readLine()) != null;) {
+                try {
+                    JSONObject entry = new JSONObject(line);
+                    String title = entry.optString("thread_name");
+                    if (!title.isBlank()) {
+                        parsed.put(entry.getString("id"), title);
+                    }
+                } catch (JSONException ignored) {
+                    // A final line can still be incomplete while Codex is writing the index.
+                }
+            }
+        }
+        titles = Map.copyOf(parsed);
+        titleIndex = index;
+        indexModified = modified;
+        return titles;
     }
 
     @Override

@@ -20,9 +20,9 @@ function show(v){
  const headings={board:'任务在做什么？用了多少 Token？上次的要求在哪里？',basic:'基础实例 · 仅内置文本解析器',plugin:'扩展实例 · 同一宿主加载独立 JSONL JAR',contributions:'A 主讲 · 四人实际贡献',requirements:'课程要求与本地证据',guide:'A 单人十分钟操作单'};
  document.querySelector('#lead').textContent=headings[v];
  if(v==='board'){
-   frame.src='/board?session=class-b'+(live?'':'&mode=demo');
+   frame.src='/board?agent=codex&session=class-b'+(live?'':'&mode=demo');
    button('继续会话 B',()=>window.open('/continue','classB','popup,width=880,height=550')).disabled=!live;
-   button('本地回放',()=>{frame.src='/board?mode=demo&session=class-b';});
+   button('本地回放',()=>{frame.src='/board?agent=codex&mode=demo&session=class-b';});
    button('粘贴到空白记事本',()=>post('/window/pad'));
    button('打开导出',()=>{window.open('/exported','_blank','noopener');});
  }else if(v==='basic'||v==='plugin'){

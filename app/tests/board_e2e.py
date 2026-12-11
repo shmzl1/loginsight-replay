@@ -2,13 +2,66 @@
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
-from replay_e2e import ROOT, server, query
+from urllib.request import urlopen
+from zipfile import ZipFile
+from replay_e2e import PLUGIN, ROOT, server, query
 
 
 class BoardTests(unittest.TestCase):
+    def test_agent_provider_is_discovered_and_owns_its_input(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = ROOT / "app/tests/fixtures/FixtureAgent.java"
+            api_jar = ROOT / "api/target/loginsight-api-0.3.0.jar"
+            subprocess.run(["javac", "--release", "17", "-cp", str(api_jar), "-d", temp, str(source)],
+                           check=True)
+            plugin = root / "fixture-agent.jar"
+            with ZipFile(plugin, "w") as archive:
+                archive.write(root / "fixture/FixtureAgent.class", "fixture/FixtureAgent.class")
+                archive.writestr("META-INF/services/org.loginsight.api.LogParser", "fixture.FixtureAgent\n")
+
+            sessions = root / "sessions"
+            sessions.mkdir()
+            sample = (ROOT / "samples/codex/atlas-ui.jsonl").read_text(encoding="utf-8")
+            session_id = json.loads(sample.splitlines()[0])["payload"]["id"]
+            (sessions / "rollout-test.jsonl").write_text(sample, encoding="utf-8")
+            fixture = root / "fixture-traces"
+            fixture.mkdir()
+            trace = 'session\t' + json.dumps({"id": session_id, "cwd": "fixture"}) + '\nuser\t{"text":"Fixture request"}\n'
+            (fixture / "outside-rollout.trace").write_text(trace, encoding="utf-8")
+            (fixture / "ignore.txt").write_text('user\t{"text":"Unrelated"}\n', encoding="utf-8")
+
+            env = {"CODEX_HOME": temp, "CODEXTRACE_SESSION_ID": "", "FIXTURE_AGENT_SESSIONS": str(fixture)}
+            with patch.dict(os.environ, env), server(plugin, PLUGIN) as address:
+                with urlopen(address + "/api/agents", timeout=5) as response:
+                    agents = json.load(response)["agents"]
+                self.assertEqual({a["id"]: a["name"] for a in agents},
+                                 {"codex": "Codex", "fixture-agent": "Fixture Agent"})
+                for agent, project in [("codex", "atlas-ui"), ("fixture-agent", "fixture")]:
+                    status, result = query(address, "board", agent=agent, mode="live")
+                    self.assertEqual(status, 200)
+                    self.assertEqual([(s["id"], s["project"]) for s in result["sessions"]],
+                                     [(session_id, project)])
+                status, result = query(address, "board", agent="fixture-agent", action="turn",
+                                       session=session_id, turn="turn-1")
+                self.assertEqual(status, 200)
+                self.assertEqual(result["turn"]["parts"][0]["text"], "Fixture request")
+                self.assertEqual(query(address, "board", agent="codex", action="search",
+                                       q="Fixture request")[1]["found"], 0)
+                self.assertEqual(query(address, "board", agent="jsonl")[0], 400)
+                shared = ROOT / "samples/shared/excel-id.jsonl"
+                status, fragment = query(address, "shared-session", agent="fixture-agent",
+                                         file=shared.name, content=shared.read_text(encoding="utf-8"))
+                self.assertEqual(status, 200)
+                hits = query(address, "board", agent="fixture-agent", action="search", q="学号前导零")[1]["hits"]
+                self.assertEqual([(h["session"], h["ordinal"]) for h in hits], [(fragment["id"], 2)])
+                self.assertEqual(query(address, "board", agent="codex", action="search",
+                                       q="学号前导零")[1]["found"], 0)
+
     def test_replay_snapshots_search_and_reset(self):
         with server() as address:
             def board(action="list", **args):

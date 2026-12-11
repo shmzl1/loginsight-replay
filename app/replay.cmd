@@ -8,4 +8,4 @@ if not defined app_jar (
   exit /b 1
 )
 where java.exe >nul 2>nul || (echo Java 17 or newer is required. 1>&2 & exit /b 1)
-java "-Dloginsight.demo=%app_dir%..\samples\codex" -cp "%app_jar%;%app_dir%target\lib\*" org.loginsight.app.ReplayServer %*
+java "-Dloginsight.samples=%app_dir%..\samples" -cp "%app_jar%;%app_dir%target\lib\*" org.loginsight.app.ReplayServer %*

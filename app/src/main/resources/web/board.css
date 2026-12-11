@@ -164,6 +164,47 @@ header {
   font-size: 14px;
   white-space: nowrap;
 }
+.board-links {
+  display: flex;
+  gap: 16px;
+  margin-left: auto;
+}
+.agent-directory {
+  max-width: 1080px;
+  margin: 32px auto;
+  padding: 0 24px;
+}
+.agent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+.agent-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: 420px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  color: var(--ink);
+  text-decoration: none;
+}
+.agent-link strong {
+  font-size: 22px;
+  overflow-wrap: anywhere;
+}
+.agent-link span {
+  flex: none;
+  color: var(--blue);
+}
+.agent-link:hover {
+  border-color: var(--blue);
+  background: #f7faff;
+}
 .shell {
   height: calc(100dvh - 72px);
   display: flex;

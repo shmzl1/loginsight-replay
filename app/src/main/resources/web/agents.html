@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>CodexTrace · Agent 日志看板</title>
+    <link rel="stylesheet" href="/board.css" />
+    <script type="module" src="/agents.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div><b>CodexTrace</b><small>本地日志看板</small></div>
+      </div>
+      <a class="legacy" href="/replay">故障回放 ↗</a>
+    </header>
+    <main class="agent-directory">
+      <h1>已安装的 Agent</h1>
+      <p class="empty" id="agent-status" role="status">正在读取 Agent 插件…</p>
+      <nav class="agent-grid" id="agents" aria-label="Agent 看板入口"></nav>
+    </main>
+  </body>
+</html>

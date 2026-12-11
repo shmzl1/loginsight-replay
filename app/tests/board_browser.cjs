@@ -56,7 +56,14 @@ async function run() {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(address + '/?mode=demo');
+    await page.goto(address);
+    const codex = page.getByRole('link', { name: /Codex/ });
+    await codex.waitFor();
+    const boardUrl = new URL(await codex.getAttribute('href'), address);
+    assert.equal(boardUrl.pathname, '/board');
+    assert.equal(boardUrl.searchParams.get('agent'), 'codex');
+    boardUrl.searchParams.set('mode', 'demo');
+    await page.goto(boardUrl.href);
     await page.locator('#events article').first().waitFor();
     const heading = await page.locator('#title').textContent();
     if (evidence) fs.mkdirSync(evidence, { recursive: true });

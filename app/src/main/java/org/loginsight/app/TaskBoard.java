@@ -20,15 +20,14 @@ import java.util.stream.Stream;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.loginsight.api.AgentLogParser;
 import org.loginsight.api.ParseException;
 import org.loginsight.api.ParsedEvent;
-import org.loginsight.api.SelectiveLogParser;
-import org.loginsight.core.ParserRegistry;
 import org.loginsight.core.replay.ReplayRecord;
 
 final class TaskBoard {
     private static final Set<String> SHARE_ROLES = Set.of("user", "assistant", "command", "output", "waiting");
-    private final SelectiveLogParser parser;
+    private final AgentLogParser parser;
     private final Path sessions;
     private final Path demos;
     private final String sessionId;
@@ -37,40 +36,16 @@ final class TaskBoard {
     private final List<DemoEvent> tape = new ArrayList<>();
     private int initial;
     private boolean demoLoaded;
-    private final Map<String, String> titles = new HashMap<>();
-    private long indexModified = -1;
 
-    private void loadTitles() throws IOException {
-        Path index = sessions.resolveSibling("session_index.jsonl");
-        if (!Files.isRegularFile(index)) {
-            return;
-        }
-        long modified = Files.getLastModifiedTime(index).toMillis();
-        if (modified == indexModified) {
-            return;
-        }
-        try (BufferedReader lines = Files.newBufferedReader(index)) {
-            for (String line; (line = lines.readLine()) != null;) {
-                try {
-                    JSONObject entry = new JSONObject(line);
-                    if (!entry.optString("thread_name").isBlank()) {
-                        titles.put(entry.getString("id"), entry.getString("thread_name"));
-                    }
-                } catch (org.json.JSONException ignored) {
-                    // The index can be appended while the board is refreshing.
-                }
-            }
-        }
-        indexModified = modified;
-    }
-
-    TaskBoard(ParserRegistry registry) {
-        parser = (SelectiveLogParser) registry.select("codex");
-        String home = System.getenv("CODEX_HOME");
-        Path base = home == null || home.isBlank() ? Path.of(System.getProperty("user.home"), ".codex") : Path.of(home);
-        sessions = Path.of(System.getProperty("loginsight.sessions", base.resolve("sessions").toString())).toAbsolutePath().normalize();
+    TaskBoard(AgentLogParser parser) {
+        this.parser = parser;
+        String override = System.getProperty("loginsight.sessions");
+        sessions = (override == null ? parser.sessionsDirectory() : Path.of(override)).toAbsolutePath().normalize();
         sessionId = System.getenv().getOrDefault("CODEXTRACE_SESSION_ID", "").strip();
-        demos = Path.of(System.getProperty("loginsight.demo", "samples/codex"));
+        String demoOverride = System.getProperty("loginsight.demo");
+        demos = demoOverride == null
+                ? Path.of(System.getProperty("loginsight.samples", "samples")).resolve(parser.format())
+                : Path.of(demoOverride);
     }
 
     private static final class Cursor {
@@ -154,7 +129,7 @@ final class TaskBoard {
         }
         List<DemoEvent> loaded = new ArrayList<>();
         try (Stream<Path> paths = Files.list(demos)) {
-            for (Path p : paths.filter(f -> f.toString().endsWith(".jsonl")).sorted().toList()) {
+            for (Path p : paths.filter(Files::isRegularFile).filter(parser::matchesDemoFile).sorted().toList()) {
                 List<DemoEvent> sourceEvents = new ArrayList<>();
                 try (BufferedReader lines = Files.newBufferedReader(p)) {
                     for (String line; (line = lines.readLine()) != null;) {
@@ -246,13 +221,10 @@ final class TaskBoard {
             }
             byFile.values().forEach(s -> data.put(s.id, s));
         } else if (Files.isDirectory(sessions)) {
-            if (sessionId.isEmpty()) {
-                loadTitles();
-            }
+            Map<String, String> titles = sessionId.isEmpty() ? parser.sessionTitles(sessions) : Map.of();
             try (Stream<Path> all = Files.walk(sessions)) {
-                var paths = all.filter(p -> p.getFileName().toString().startsWith("rollout-")
-                        && (sessionId.isEmpty() || p.getFileName().toString().endsWith("-" + sessionId + ".jsonl"))
-                        && p.toString().endsWith(".jsonl") && Files.isRegularFile(p, java.nio.file.LinkOption.NOFOLLOW_LINKS)).toList();
+                var paths = all.filter(p -> Files.isRegularFile(p, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+                        .filter(p -> parser.matchesSessionFile(p, sessionId)).toList();
                 files.keySet().retainAll(paths);
                 for (Path path : paths) {
                     Cursor cursor = files.computeIfAbsent(path, Cursor::new);
@@ -287,7 +259,7 @@ final class TaskBoard {
             if (!demo && list.isEmpty()) {
                 result.put("searchedDirectory", sessions.toString());
             }
-            return result.put("sessions", list);
+            return result.put("sessions", list).put("agent", parser.format()).put("agentName", parser.displayName());
         }
         BoardSession selected = data.get(request.optString("session"));
         if (action.equals("search")) {

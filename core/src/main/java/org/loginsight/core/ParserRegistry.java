@@ -1,10 +1,12 @@
 package org.loginsight.core;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.ServiceLoader;
+import org.loginsight.api.AgentLogParser;
 import org.loginsight.api.LogParser;
 
 /** Discovers classpath providers once. Selection never depends on discovery order. */
@@ -30,5 +32,17 @@ public final class ParserRegistry {
             throw new IllegalStateException("Multiple parsers for format: " + format);
         }
         return matches.get(0);
+    }
+
+    /** List installed agent boards in stable format order, applying normal format conflict checks. */
+    public List<AgentLogParser> agents() {
+        List<AgentLogParser> agents = new ArrayList<>();
+        for (var entry : providers.entrySet()) {
+            if (entry.getValue().stream().anyMatch(AgentLogParser.class::isInstance)) {
+                agents.add((AgentLogParser) select(entry.getKey()));
+            }
+        }
+        agents.sort(Comparator.comparing(AgentLogParser::format));
+        return List.copyOf(agents);
     }
 }

@@ -157,7 +157,7 @@ final class BoardSession {
                 }
                 last = switch (kind) {
                     case "user" -> "收到用户要求";
-                    case "assistant" -> "Codex 回复";
+                    case "assistant" -> "收到助手回复";
                     case "waiting" -> "请求用户输入";
                     case "output" -> "收到工具输出";
                     default -> "执行命令";

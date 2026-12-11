@@ -1,4 +1,6 @@
 const $ = (id) => document.getElementById(id);
+const boardParams = new URLSearchParams(location.search);
+let agent = boardParams.get('agent') || undefined;
 const labels = {
   user: '用户要求',
   assistant: 'Codex 回复',
@@ -54,7 +56,7 @@ async function api(action, body = {}) {
   const r = await fetch('/api/board', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode, step, action, ...body }),
+    body: JSON.stringify({ agent, mode, step, action, ...body }),
   });
   const j = await r.json();
   if (!r.ok) throw Error(j.error || '读取失败');
@@ -407,6 +409,15 @@ async function refresh() {
   try {
     const j = await api('list');
     if (epoch !== version || generation !== revision) return;
+    if (j.agentName) {
+      agent = j.agent;
+      const name = j.agentName + ' 本地任务看板';
+      if ($('board-name').textContent !== name) {
+        $('board-name').textContent = name;
+        document.title = 'CodexTrace · ' + name;
+        labels.assistant = j.agentName + ' 回复';
+      }
+    }
     limit = j.length;
     initial = j.initial;
     if (mode === 'demo') {
@@ -418,7 +429,7 @@ async function refresh() {
     $('looked').textContent = j.searchedDirectory ? '已查找：' + j.searchedDirectory : '';
     sessionList = j.sessions;
     if (!sessionList.some((s) => s.id === selected)) {
-      const preferred = new URLSearchParams(location.search).get('session');
+      const preferred = boardParams.get('session');
       selected = sessionList.find((s) => s.id === preferred)?.id || sessionList[0]?.id || '';
       turn = '';
       follow = true;
@@ -838,7 +849,7 @@ $('sharedFile').onchange = async () => {
     const response = await fetch('/api/shared-session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ file: file.name, content }),
+      body: JSON.stringify({ agent, file: file.name, content }),
     });
     const data = await response.json();
     if (!response.ok) throw Error(data.error || '导入失败');
@@ -864,4 +875,4 @@ $('sharedFile').onchange = async () => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeHistory();
 });
-await switchMode(new URLSearchParams(location.search).get('mode') === 'demo' ? 'demo' : 'live');
+await switchMode(boardParams.get('mode') === 'demo' ? 'demo' : 'live');

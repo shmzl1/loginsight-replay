@@ -6,10 +6,13 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.loginsight.api.AgentLogParser;
 import org.loginsight.api.LogParser;
 import org.loginsight.api.ParseException;
 import org.loginsight.api.ParsedEvent;
@@ -44,6 +47,28 @@ public class ParserRegistryTest {
     public static class DuplicateTwo extends DuplicateOne {
     }
 
+    public static class FixtureAgent extends FixtureParser implements AgentLogParser {
+        public String format() {
+            return "test-agent";
+        }
+
+        public String displayName() {
+            return "Fixture Agent";
+        }
+
+        public Path sessionsDirectory() {
+            return Path.of("test-sessions");
+        }
+
+        public boolean matchesSessionFile(Path path, String sessionId) {
+            return path.getFileName().toString().endsWith(".trace");
+        }
+
+        public Optional<ParsedEvent> readEvent(String line) throws ParseException {
+            return Optional.of(parse(line));
+        }
+    }
+
     public static class NullFormat extends FixtureParser {
         @Override
         public String format() {
@@ -75,6 +100,16 @@ public class ParserRegistryTest {
         assertInstanceOf(FixtureParser.class, parser);
         assertEquals(new ParsedEvent(Instant.EPOCH, "fixture-id", "test", "INFO", "event 42"),
                 parser.parse("event 42"));
+    }
+
+    @Test
+    void listsOnlyAgentProvidersFromTheExistingSpi(@TempDir Path root) throws IOException {
+        Path services = Files.createDirectories(root.resolve("META-INF/services"));
+        Files.writeString(services.resolve(LogParser.class.getName()), FixtureAgent.class.getName());
+        try (var loader = new URLClassLoader(new URL[] {root.toUri().toURL()}, getClass().getClassLoader())) {
+            var withAgent = new ParserRegistry(loader);
+            assertEquals(List.of(withAgent.select("test-agent")), withAgent.agents());
+        }
     }
 
     @Test

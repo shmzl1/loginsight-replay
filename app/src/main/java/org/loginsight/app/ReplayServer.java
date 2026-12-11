@@ -12,10 +12,13 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.loginsight.api.AgentLogParser;
 import org.loginsight.api.LogParser;
 import org.loginsight.api.ParseException;
 import org.loginsight.core.ParserRegistry;
@@ -28,11 +31,27 @@ public final class ReplayServer {
     private final ParserRegistry parsers;
     private final List<ReplayRecord> records = new ArrayList<>();
     private long importOrder;
-    private final TaskBoard board;
+    private final Map<String, TaskBoard> boards = new LinkedHashMap<>();
+    private final JSONArray agents = new JSONArray();
 
     private ReplayServer(ClassLoader loader) {
         parsers = new ParserRegistry(loader);
-        board = new TaskBoard(parsers);
+        for (AgentLogParser agent : parsers.agents()) {
+            boards.put(agent.format(), new TaskBoard(agent));
+            agents.put(new JSONObject().put("id", agent.format()).put("name", agent.displayName()));
+        }
+    }
+
+    private TaskBoard boardFor(JSONObject request) {
+        String id = request.optString("agent");
+        if (id.isEmpty() && !boards.isEmpty()) {
+            return boards.values().iterator().next();
+        }
+        TaskBoard board = boards.get(id);
+        if (board == null) {
+            throw new IllegalArgumentException(id.isEmpty() ? "尚未安装 Agent 插件" : "未安装 Agent 插件：" + id);
+        }
+        return board;
     }
 
     public static void main(String[] args) throws IOException {
@@ -48,19 +67,16 @@ public final class ReplayServer {
             }
         }
         args = positional.toArray(String[]::new);
-        if (args.length > 2) {
-            throw new IllegalArgumentException("Usage: ReplayServer [port [plugin.jar]] [--sessions directory]");
-        }
         int port = args.length == 0 ? 8080 : Integer.parseInt(args[0]);
-        URL[] plugins = new URL[0];
-        if (args.length == 2) {
-            Path jar = Path.of(args[1]);
+        List<URL> plugins = new ArrayList<>();
+        for (int i = 1; i < args.length; i++) {
+            Path jar = Path.of(args[i]);
             if (!Files.isRegularFile(jar)) {
                 throw new IllegalArgumentException("Plugin JAR not found: " + jar);
             }
-            plugins = new URL[]{jar.toUri().toURL()};
+            plugins.add(jar.toUri().toURL());
         }
-        var loader = new URLClassLoader(plugins, ReplayServer.class.getClassLoader());
+        var loader = new URLClassLoader(plugins.toArray(URL[]::new), ReplayServer.class.getClassLoader());
         var replay = new ReplayServer(loader);
         HttpServer server;
         try {
@@ -88,6 +104,10 @@ public final class ReplayServer {
                 return;
             }
             String path = exchange.getRequestURI().getPath();
+            if (path.equals("/api/agents") && "GET".equals(exchange.getRequestMethod())) {
+                json(exchange, 200, new JSONObject().put("agents", agents));
+                return;
+            }
             if (path.startsWith("/api/")) {
                 api(exchange, path);
                 return;
@@ -97,7 +117,17 @@ public final class ReplayServer {
                 return;
             }
             switch (path) {
-                case "/" -> asset(exchange, "board.html", "text/html");
+                case "/" -> {
+                    String query = exchange.getRequestURI().getRawQuery();
+                    if (query != null && query.matches("(?:.*&)?(?:mode|session|agent)=[^&]*(?:&.*)?")) {
+                        exchange.getResponseHeaders().set("Location", "/board?" + query);
+                        exchange.sendResponseHeaders(302, -1);
+                    } else {
+                        asset(exchange, "agents.html", "text/html");
+                    }
+                }
+                case "/agents.js" -> asset(exchange, "agents.js", "text/javascript");
+                case "/board" -> asset(exchange, "board.html", "text/html");
                 case "/board-font.ttf" -> asset(exchange, "board-font.ttf", "font/ttf");
                 case "/board.css" -> asset(exchange, "board.css", "text/css");
                 case "/board.js" -> asset(exchange, "board.js", "text/javascript");
@@ -127,7 +157,7 @@ public final class ReplayServer {
             String body = StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
             var data = new JSONObject(body);
             JSONObject result = switch (path) {
-                case "/api/board" -> board.query(data);
+                case "/api/board" -> boardFor(data).query(data);
                 case "/api/import" -> importFile(data);
                 case "/api/shared-session" -> importSharedSession(data);
                 case "/api/buckets" -> buckets();
@@ -164,7 +194,7 @@ public final class ReplayServer {
         } catch (IllegalArgumentException ex) {
             throw new IllegalArgumentException("未启用 JSONL 导入插件", ex);
         }
-        return board.importShared(parseFile(data, parser, "shared", 0), data.getString("content"));
+        return boardFor(data).importShared(parseFile(data, parser, "shared", 0), data.getString("content"));
     }
 
     private static List<ReplayRecord> parseFile(JSONObject data, LogParser parser, String sourceId, long order) {
