@@ -18,12 +18,13 @@ from tkinter import ttk, messagebox
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from urllib.request import build_opener, ProxyHandler, Request
+from xml.etree import ElementTree
 
 from project_sessions import load_source
 
 HERE = Path(__file__).resolve().parent
-RELEASE = HERE.parent
-APP = RELEASE / "loginsight-board"
+PROJECT = HERE.parent
+RELEASE = PROJECT.parent / "release"
 HOME = Path(os.environ["LOCALAPPDATA"]) / "LogInsightClass15"
 ACTIVE = HOME / "active.json"
 QUESTION = "只查看当前页面，告诉我搜索框的占位文字，不修改文件。"
@@ -35,6 +36,16 @@ REHEARSAL = os.getenv("LOGINSIGHT_CLASS_REHEARSAL") == "1"
 
 def read_json(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def application_root():
+    version = ElementTree.parse(PROJECT / "pom.xml").findtext("{*}version")
+    app_jar = Path("app/target") / f"loginsight-app-{version}.jar"
+    plugin_jar = Path("plugins/jsonl/target") / f"loginsight-jsonl-{version}.jar"
+    for root in (PROJECT, RELEASE / "CodexTrace"):
+        if (root / app_jar).is_file() and (root / plugin_jar).is_file() and (root / "app/target/lib").is_dir():
+            return root, root / app_jar, root / plugin_jar
+    raise RuntimeError("请完整解压交付包，或在仓库根目录执行 mvn -B -ntp clean verify。")
 
 
 def stop_previous():
@@ -63,6 +74,7 @@ def codex_exe():
 
 class Lesson:
     def __init__(self):
+        self.app, self.jar, self.plugin_jar = application_root()
         HOME.mkdir(exist_ok=True)
         self.work = Path(tempfile.mkdtemp(prefix="run-", dir=HOME))
         self.sessions = self.work/"sessions"
@@ -76,7 +88,7 @@ class Lesson:
         self.bindings = {}
         self.signatures = {}
         self.baseline = set()
-        self.cli = codex_exe()
+        self.cli = None if "--offline" in sys.argv else codex_exe()
         self.live = False
         try:
             if "--offline" in sys.argv:
@@ -120,13 +132,12 @@ class Lesson:
         java=shutil.which("java")
         if not java:
             raise RuntimeError("找不到 Java 17 或更新版本。")
-        jar=next((APP/"app/target").glob("loginsight-app-*.jar"))
         cmd=[java,"-Dfile.encoding=UTF-8","-Dloginsight.sessions="+str(self.sessions),
-             "-Dloginsight.demo="+str(HERE/"samples"),"-cp",str(jar)+";"+str(jar.parent/"lib/*"),
+             "-Dloginsight.demo="+str(HERE/"samples"),"-cp",str(self.jar)+os.pathsep+str(self.jar.parent/"lib/*"),
              "org.loginsight.app.ReplayServer","0"]
         if plugin:
-            cmd.append(str(next((APP/"plugins/jsonl/target").glob("loginsight-jsonl-*.jar"))))
-        p=subprocess.Popen(cmd,cwd=APP,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,creationflags=HIDE)
+            cmd.append(str(self.plugin_jar))
+        p=subprocess.Popen(cmd,cwd=self.app,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,creationflags=HIDE)
         self.children.append(p)
         ready=queue.Queue()
         threading.Thread(target=lambda:ready.put(p.stdout.readline()),daemon=True).start()
@@ -306,12 +317,15 @@ class Handler(BaseHTTPRequestHandler):
         if path in routes or path in ["/board-font.ttf","/board.css","/board.js","/app.js","/app.css"]:
             return self.relay(room.basic if path=="/basic" else room.plugin,routes.get(path,path))
         mapping={"/continue":HERE/"continue.html","/continue.js":HERE/"continue.js","/":HERE/"room.html","/lesson.js":HERE/"lesson.js","/guide.html":HERE/"guide.html",
-                 "/RELEASE.md":RELEASE/"RELEASE.md","/samples/bad.txt":HERE/"bad.txt"}
-        for name in ["campus.txt","quota.jsonl"]:mapping["/samples/"+name]=APP/"samples"/name
-        for file in (RELEASE/"evidence").iterdir():
+                 "/release/RELEASE.md":RELEASE/"RELEASE.md","/bad.txt":HERE/"bad.txt",
+                 "/samples/README.md":HERE/"samples/README.md"}
+        for name in ["campus.txt","quota.jsonl","shared/excel-id.jsonl"]:
+            mapping["/samples/"+name]=PROJECT/"samples"/name
+        mapping["/samples/bad.txt"]=HERE/"bad.txt"
+        for file in (HERE/"evidence").iterdir():
             if file.is_file():mapping["/evidence/"+file.name]=file
         for name in ["README.md","LICENSE","docs/DESIGN.docx"]:
-            mapping["/project/"+name]=RELEASE.parent/"project"/name
+            mapping["/"+name]=PROJECT/name
         f=mapping.get(path)
         if f is None or not f.is_file():return self.reply(404)
         mime={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",

@@ -14,12 +14,95 @@ const height = width === 1920 ? 1080 : 768;
 const record = Boolean(process.env.BOARD_FFMPEG && evidence);
 const pause = (ms) => (record ? delay(ms) : Promise.resolve());
 
+async function checkSharedContext(page, draft, address) {
+  // Reopen the board with its real clipboard after the offline fallback check.
+  await page.goto(address + '/board?agent=codex');
+  const localTitle = '只修当前会话的 Token 显示';
+  const sharedTitle = 'Excel 打开 CSV 后学号前导零丢失';
+  const sample = path.join(root, 'samples/shared/excel-id.jsonl');
+  const query = page.locator('#query');
+  const noHits = page.locator('#results').getByText(/没有匹配的历史轮次/);
+  const preview = page.locator('#preview');
+  await page.locator('#title').filter({ hasText: localTitle }).waitFor();
+  await query.fill('学号前导零');
+  await noHits.waitFor();
+
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('#importShared').click();
+  await (await chooser).setFiles(sample);
+  const card = page.locator('.shared-task').filter({ hasText: sharedTitle });
+  await card.locator('.task[aria-pressed="true"]').waitFor();
+  await page.locator('#events').getByText('怎么保留学号前导零？').waitFor();
+  assert.equal(await page.locator('#turns option').count(), 2);
+  assert.equal(await page.locator('#total').textContent(), '未提供');
+  await page.locator('#turns').selectOption('round-1');
+  await page.locator('#events').getByText(/学号 00123 变成了 123/).waitFor();
+
+  await query.fill('可信的上一轮累计值');
+  await page.locator('.hit').filter({ hasText: localTitle }).filter({ hasText: '第 1 轮' }).click();
+  await preview.filter({ hasText: '可信的上一轮累计值' }).waitFor();
+  await page.locator('.choices > label input:not(:checked)').check();
+  assert.match(await preview.textContent(), /第 2 轮[\s\S]*1,299,453 Token/);
+  await page.locator('#close').click();
+
+  await page.reload();
+  await card.waitFor();
+  await card.locator('.task').click();
+  await page.locator('#title').filter({ hasText: sharedTitle }).waitFor();
+  await page.locator('#sessions .task').filter({ hasText: localTitle }).click();
+  await page.locator('#title').filter({ hasText: localTitle }).waitFor();
+  await query.fill('学号前导零');
+  await page.locator('.hit')
+    .filter({ hasText: sharedTitle })
+    .filter({ hasText: '外部导入 · 第 2 轮' })
+    .click();
+  await preview.filter({ hasText: '怎么保留学号前导零？' }).waitFor();
+  const download = page.waitForEvent('download');
+  await page.locator('#downloadShared').click();
+  const jsonl = fs.readFileSync(await (await download).path(), 'utf8');
+  const rows = jsonl.trim().split('\n').map((line) => JSON.parse(line));
+  assert.deepEqual(rows.map((r) => r.requestId), ['round-2', 'round-2']);
+  const messages = rows.map((row) => JSON.parse(row.message));
+  assert.deepEqual(messages.map((message) => message.role), ['user', 'assistant']);
+  assert(rows.every((row) => row.service === 'codextrace-share-v1'));
+  assert(messages.every((message) => message.title === sharedTitle));
+  assert.equal(messages[0].text, '怎么保留学号前导零？');
+
+  await page.locator('.choices > label input:not(:checked)').check();
+  const md = await preview.textContent();
+  assert.match(md, /第 1 轮[\s\S]*00123 变成了 123[\s\S]*第 2 轮[\s\S]*学号列设为文本/);
+  await page.locator('#copy').click();
+  await page.locator('#feedback').filter({ hasText: '已复制' }).waitFor();
+  await draft.bringToFront();
+  await draft.locator('textarea').fill('');
+  await draft.locator('textarea').press('Control+v');
+  await draft.waitForFunction((v) => document.querySelector('textarea').value === v, md);
+  await page.bringToFront();
+  await page.locator('#close').click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await card.locator('.shared-remove').click();
+  await card.waitFor({ state: 'detached' });
+  await query.fill('学号前导零');
+  await noHits.waitFor();
+}
+
 async function run() {
   const windows = process.platform === 'win32';
+  const args = [
+    '0',
+    'plugins/jsonl/target/loginsight-jsonl-0.4.0.jar',
+    '--sessions',
+    'samples/codex/token-history',
+  ];
   const proc = spawn(
     windows ? 'cmd.exe' : 'sh',
-    windows ? ['/d', '/c', 'app\\replay.cmd', '0'] : ['app/replay.sh', '0'],
-    { cwd: root, windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'] },
+    windows ? ['/d', '/c', 'app\\replay.cmd', ...args] : ['app/replay.sh', ...args],
+    {
+      cwd: root,
+      env: { ...process.env, CODEXTRACE_SESSION_ID: '' },
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'inherit'],
+    },
   );
   let browser, recording;
   try {
@@ -206,16 +289,17 @@ async function run() {
     await page.locator('#reset').click();
     await page.waitForFunction((i) => document.querySelector('#progress').textContent === i, init);
     await pause(3500);
-    assert.deepEqual(external, []);
-    assert.deepEqual(errors, []);
     if (recording) {
       await recording.finish();
       recording = null;
     }
+    await checkSharedContext(page, draft, address);
+    assert.deepEqual(external, []);
+    assert.deepEqual(errors, []);
     console.log(
       'PASS',
       width + 'x' + height,
-      'play/pause/reset, history, two turns, real clipboard paste, byte-equivalent Markdown, clipboard fallback; external requests:',
+      'play/pause/reset, clipboard paste, Markdown, clipboard fallback, Token history, shared import/search/export/delete; external requests:',
       external.length,
     );
   } finally {

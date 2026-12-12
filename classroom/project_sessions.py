@@ -12,6 +12,14 @@ UUID = re.compile(r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", re.I)
 ABSOLUTE = re.compile(r"""(?ix)(?:file:/+|(?:/?[a-z]:[\\/])|\\\\[^\s"'<>]+[\\/]|/(?:users|home|mnt|private|tmp)/)[^\s"'<>）)\]]*""")
 SECRET = re.compile(r"(?i)(?:sk-[\w-]{15,}|gh[pousr]_[\w-]{12,}|-----BEGIN .*PRIVATE KEY-----|bearer\s+\S+|[\w.+-]+@[\w.-]+\.[a-z]{2,})")
 VISIBLE = {"UserMessage", "AgentMessage"}
+PAGE_PATH = r"""(?:(?:-LiteralPath|-Path)[ \t]+)?(?:index\.html|'index\.html'|"index\.html")"""
+SEARCH_TEXT = r"""(?:[\w.][\w.-]*|'[\w .-]+'|"[\w .-]+")"""
+PAGE_READ = re.compile(
+    rf"Get-Content[ \t]+(?:(?:-Raw|-Encoding[ \t]+UTF8)[ \t]+)*{PAGE_PATH}"
+    rf"|Select-String[ \t]+(?:{PAGE_PATH}[ \t]+-Pattern[ \t]+{SEARCH_TEXT}"
+    rf"|(?:-Pattern[ \t]+)?{SEARCH_TEXT}[ \t]+{PAGE_PATH})",
+    re.I,
+)
 
 
 def clean_text(value, cwd):
@@ -34,14 +42,15 @@ def safe_command(item, cwd):
     # Limit class-visible commands to reads of the public page. Never expose directory listings,
     # environment dumps, shell arguments carrying machine paths, or arbitrary tool output.
     cmd = item.get("command", [])
-    if not isinstance(cmd, list) or not cmd:
+    if not isinstance(cmd, list) or not cmd or not isinstance(cmd[-1], str):
         return None
-    body = str(cmd[-1]).strip()
-    if not re.fullmatch(r"(?is)(?:get-content|select-string)\s+[\w\s.\-'\u4e00-\u9fff]+", body):
+    body = cmd[-1].strip()
+    if not PAGE_READ.fullmatch(body) or SECRET.search(body):
         return None
-    if "index.html" not in body.lower() or SECRET.search(body):
+    raw_output = item.get("aggregated_output", "")
+    if not isinstance(raw_output, str):
         return None
-    output = clean_text(item.get("aggregated_output", ""), cwd)
+    output = clean_text(raw_output, cwd)
     return {"type": "CommandExecution", "command": [body], "aggregated_output": output}
 
 
@@ -55,37 +64,54 @@ def load_source(binding, alias):
     verified = False
     for line in lines:
         row = json.loads(line)
+        if not isinstance(row, dict):
+            raise ValueError("课堂日志行必须是 JSON 对象")
         kind, payload = row.get("type"), row.get("payload", {})
         timestamp = row.get("timestamp")
         if not isinstance(timestamp, str):
             continue
         if kind == "session_meta":
-            if payload.get("id") != binding["id"] or os.path.normcase(os.path.normpath(payload.get("cwd", ""))) != os.path.normcase(os.path.normpath(binding["cwd"])):
+            if (not isinstance(payload, dict) or payload.get("id") != binding["id"]
+                    or not isinstance(payload.get("cwd"), str)
+                    or os.path.normcase(os.path.normpath(payload["cwd"])) != os.path.normcase(os.path.normpath(binding["cwd"]))):
                 raise ValueError("rollout 与课堂会话绑定不匹配")
             verified = True
             projected = {"id": alias, "cwd": PROJECT, "cli_version": payload.get("cli_version", "")}
         elif not verified:
             raise ValueError("缺少课堂会话来源标识")
         elif kind in ("turn_context", "event_msg", "token_usage_record"):
+            if not isinstance(payload, dict):
+                continue
             real_turn = payload.get("turn_id")
-            turn = turns.setdefault(real_turn, f"{alias}-turn-{len(turns)+1}") if real_turn else None
-            if kind == "turn_context" and turn:
+            if not isinstance(real_turn, str) or not real_turn:
+                continue
+            turn = turns.setdefault(real_turn, f"{alias}-turn-{len(turns)+1}")
+            if kind == "turn_context":
                 projected = {"turn_id": turn, "cwd": PROJECT}
-            elif kind == "token_usage_record" and turn:
+            elif kind == "token_usage_record":
                 projected = {"turn_id": turn}
                 for key in ("turn_token_usage", "thread_token_usage"):
-                    n = (payload.get(key) or {}).get("total_tokens")
+                    usage = payload.get(key)
+                    if not isinstance(usage, dict):
+                        continue
+                    n = usage.get("total_tokens")
                     if isinstance(n, int) and not isinstance(n, bool) and n >= 0:
                         projected[key] = {"total_tokens": n}
                 if len(projected) == 1:
                     continue
-            elif kind == "event_msg" and turn and payload.get("type") in ("task_started", "task_complete", "turn_aborted"):
+            elif payload.get("type") in ("task_started", "task_complete", "turn_aborted"):
                 projected = {"turn_id": turn, "type": payload["type"]}
-            elif kind == "event_msg" and payload.get("type") == "item_completed" and turn:
+            elif payload.get("type") == "item_completed":
                 item = payload.get("item", {})
+                if not isinstance(item, dict) or not isinstance(item.get("type"), str):
+                    continue
                 if item.get("type") in VISIBLE:
+                    content = item.get("content")
+                    if not isinstance(content, list):
+                        continue
                     parts = [{"type": x["type"], "text": clean_text(x["text"], binding["cwd"])}
-                             for x in item.get("content", []) if x.get("type", "").lower() == "text" and isinstance(x.get("text"), str)]
+                             for x in content if isinstance(x, dict) and str(x.get("type")).lower() == "text"
+                             and isinstance(x.get("text"), str)]
                     if not parts:
                         continue
                     new_item = {"type": item["type"], "content": parts}

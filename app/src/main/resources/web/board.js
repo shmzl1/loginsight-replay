@@ -473,7 +473,10 @@ function chooseTurn(id) {
   turn = id;
   follow = id === detailData?.turns.at(-1)?.id;
   if (follow) unseen = false;
-  renderDetail(true);
+  const session = selected;
+  renderDetail().catch((error) => {
+    if (session === selected && id === turn) $('sync').textContent = error.message;
+  });
 }
 async function details() {
   const id = selected,
@@ -591,10 +594,10 @@ setInterval(async () => {
     }
   }
 }, 3000);
-$('history').onclick = () => {
+$('history').onclick = async () => {
   $('drawer').hidden = false;
   $('query').focus();
-  search();
+  await search();
 };
 $('close').onclick = closeHistory;
 function highlight(parent, text, q) {
@@ -610,10 +613,10 @@ function highlight(parent, text, q) {
   );
 }
 let debounce;
-$('query').onfocus = () => {
+$('query').onfocus = async () => {
   if ($('drawer').hidden) {
     $('drawer').hidden = false;
-    search();
+    await search();
   }
 };
 $('query').oninput = () => {
@@ -635,7 +638,13 @@ async function search() {
     empty($('results'), '输入关键词，查找其他会话中的一轮。');
     return;
   }
-  const j = await api('search', { session: selected, q });
+  let j;
+  try {
+    j = await api('search', { session: selected, q });
+  } catch (error) {
+    if (seq === searchSeq) empty($('results'), '搜索失败：' + error.message);
+    return;
+  }
   if (seq !== searchSeq) return;
   const dest = $('results');
   dest.replaceChildren(
@@ -807,7 +816,8 @@ function redactSharedText(value) {
     .replace(/\/(?:Users|home|mnt|private|tmp|var|etc|opt|workspace)\/[^\s"'<>\x60，。；）]+/giu, '[本机路径]')
     .replace(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/giu, '[账户已隐去]')
     .replace(/\b(?:sk-|gh[pousr]_|github_pat_)[\w-]{12,}\b|\bbearer\s+\S+/giu, '[凭据已隐去]')
-    .replace(/\b(?:account_id|user_id|username)\s*[:=]\s*["']?[\w.@-]+/giu, '[账户已隐去]');
+    .replace(/(\b(?:account_id|user_id|username)["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[\p{L}\p{N}_.@-]+)/giu,
+      '$1"[账户已隐去]"');
 }
 
 $('downloadShared').onclick = () => {

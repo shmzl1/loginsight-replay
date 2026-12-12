@@ -1,14 +1,17 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>CodexTrace · A单人10分钟课堂验收操作单</title><style>body{font:16px/1.5 "Microsoft YaHei",sans-serif;color:#18392f;max-width:1260px;margin:18px auto;padding:0 16px}h1{font-size:23px;margin:0}p{margin:5px 0}table{border-collapse:collapse;width:100%;margin:10px 0}th,td{text-align:left;vertical-align:top;border:1px solid #baccc3;padding:7px}th{background:#e4f0e9}td:first-child{white-space:nowrap}strong{color:#075b48}footer{font-size:14px} @media print{body{font-size:11pt}tr{break-inside:avoid}}</style>
 <h1>CodexTrace · A 单人 10 分钟课堂验收操作单</h1>
-<p><b>Codex 本地任务看板</b>　使用已打开的 VS Code 专用窗口和 Edge。服务由项目根目录的 PowerShell 集成终端启动。</p>
+<p>第 15 组 · 黄钧主讲。CodexTrace 是可扩展的 Agent 日志解析平台。以下步骤使用 Java 17、浏览器和包内公开样例。</p>
+<p>在 <code>release\CodexTrace</code> 打开两个 PowerShell 窗口，各运行一条命令。两个实例只读取指定的样例目录。</p>
+<pre>.\app\replay.cmd 8080 --sessions .\samples\token-demo
+.\app\replay.cmd 8081 .\plugins\jsonl\target\loginsight-jsonl-0.4.0.jar --sessions .\samples\token-demo</pre>
+<p>分别打开终端打印的地址，默认使用 <code>http://127.0.0.1:8080/</code> 和 <code>http://127.0.0.1:8081/</code>。两个首页都点「Codex」。</p>
 <table><thead><tr><th>时间</th><th>我点什么或输入什么</th><th>屏幕会出现什么</th><th>我讲哪一句</th></tr></thead><tbody>
-<tr><td>0:00–1:30</td><td>指向 Edge 的实时看板、当前任务、轮次列表和 Token 用量。</td><td>验收会话「CodexTrace 侧栏验收」，已保留两轮实测记录。</td><td>我在 VS Code 工作，看板只读本机扩展写入的日志。</td></tr>
-<tr><td>1:30–2:40</td><td>切到 VS Code 的 <b>Codex 侧栏</b>，在已打开会话发送：<strong>课堂手动验收。请只回复“收到”，不读写文件。</strong> 然后切回 Edge。</td><td>通常在下一次 3 秒轮询看到新一轮；用量事件到达后数字更新，回复结束后标为“本轮已结束”。</td><td>刚才的输入来自插件，同一会话 ID 串起了新增轮次。</td></tr>
-<tr><td>2:40–5:00</td><td>点「离线演示」→「播放」。在「整理发布验收清单」点「查历史」，搜「筛选」，选 list-lab 的第 1 轮，加选第 2 轮。核对预览，再复制粘贴或导出 Markdown。</td><td>搜索结果来自另一段公开会话，预览与导出包含同样的两轮内容。</td><td>实时验收只显示专用记录；跨会话检索用公开样例展示。</td></tr>
-<tr><td>5:00–5:45</td><td>点右上角「应用故障回放」，选 <code>samples/campus.txt</code> 并导入，点 08:00 时段选 R-17。</td><td>1 条 ERROR、3 项事件。</td><td>基础解析器可以独立使用。</td></tr>
-<tr><td>5:45–7:00</td><td>在项目根目录的另一个 VS Code 终端运行下方插件命令，打开新服务的 /replay；依次导入 campus.txt 和 quota.jsonl，点「获取连接超时」。再导入 <code>classroom/bad.txt</code>。</td><td>2 条 ERROR、5 项；右侧定位 quota.jsonl 第 2 行。坏行文件报第 2 行错误，原数据保留。</td><td>可选插件扩充同一请求时间线，每个文件完整解析后才提交。</td></tr>
-<tr><td>7:00–8:00</td><td>打开<a href="evidence/contributions.html">四人分工表</a>，讲 #7 的提出意见、修订、复核。</td><td>本地贡献记录和具体审查案例。</td><td>公开接口让核心、解析插件和网页能分别开发与审查。</td></tr>
-<tr><td>8:00–10:00</td><td>打开<a href="evidence/requirements.html">任务书对照</a>，解释故意改错与恢复，并区分历史交付和本次实机验证。</td><td>本地证据页。v0.2.0 的提交与 CI 见项目 README 的版本记录。</td><td>历史包有自己的版本凭据；今天演示的是当前工作区的 CodexTrace。</td></tr>
+<tr><td>0:00–1:30</td><td>在 8080 点「离线样例」，指向任务、Token 柱和顶部搜索框。</td><td>三个公开项目，当前选中 release-notes。</td><td>我需要同时看多个任务，找出哪一轮消耗高，还要找回上次解决问题的做法。</td></tr>
+<tr><td>1:30–2:30</td><td>播放到结束，点 list-lab 的两根柱。</td><td>release-notes 本轮已结束，累计 60,527。list-lab 两轮为 30,043 和 15,239。</td><td>日志快照决定柱高，每根柱都能回到当时的问答。</td></tr>
+<tr><td>2:30–5:00</td><td>切回「实时看板」，选「整理发布验收清单」，搜<strong>可信的上一轮累计值</strong>。点「只修当前会话的 Token 显示」第 1 轮，加选第 2 轮。复制粘贴到空白文本，下载 Markdown。</td><td>预览含核对方法和历史回复中的 1,299,453。粘贴文字、下载内容和预览一致。</td><td>这个实例读的是固定样例。上次的排查结果保存在回复正文里，能直接带到当前任务。</td></tr>
+<tr><td>5:00–6:10</td><td>分别在 8080、8081 点搜索框 →「导入会话片段」，选择 <code>samples\shared\excel-id.jsonl</code>。在 8081 切换到另一会话后搜<strong>学号前导零</strong>。</td><td>8080 提示未启用 JSONL 导入插件。8081 显示两轮，命中第 2 轮。</td><td>同一份样例、同一个宿主，只改变启动时加载的独立 JAR。</td></tr>
+<tr><td>6:10–7:00</td><td>在 8081 点「故障回放」，依次导入 <code>samples\campus.txt</code> 和 <code>samples\quota.jsonl</code>。每次点 08:00 UTC，选 R-17。点「获取连接超时」，再导入 <code>project\classroom\bad.txt</code>。</td><td>3 条变 5 条，ERROR 从 1 条变 2 条。原文在 quota 第 2 行。坏文件第 2 行报错，此前数据保留。</td><td>平台按请求串起事件，只有整个文件解析成功才接收。</td></tr>
+<tr><td>7:00–8:00</td><td>打开<a href="evidence/contributions.html">四人分工表</a>，讲 #7 的意见、修订和复核。</td><td>四人贡献和三条具体审查意见。</td><td>公开接口让核心、独立插件和网页分别开发与审查。</td></tr>
+<tr><td>8:00–10:00</td><td>打开<a href="evidence/requirements.html">任务书对照</a>，核对故障注入、设计图、CI 和发布记录。</td><td>每项证据可按链接或文件路径定位。</td><td>我们用故意改错验证测试能发现问题，用标签和摘要定位交付内容。</td></tr>
 </tbody></table>
-<p><b>终端命令</b>　首次构建 <code>mvn -B -ntp clean verify</code>；启动看板 <code>.\app\replay.cmd</code>。单独启动带 JSONL 的实例：<code>.\app\replay.cmd 8081 plugins/jsonl/target/loginsight-jsonl-0.3.0.jar</code>。</p>
-<footer>使用启动终端显示的 127.0.0.1 地址。结束服务在对应终端按 Ctrl+C。模型暂未返回时可点「离线演示」继续操作。</footer></html>
+<footer>结束演示时，在两个终端分别按 Ctrl+C。源码中的可选课堂工具使用另一组 A、B 脱敏记录，操作见 <a href="samples/README.md">课堂样例说明</a>。</footer></html>
