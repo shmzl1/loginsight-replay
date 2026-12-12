@@ -7,19 +7,24 @@ import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 import org.loginsight.api.AgentLogParser;
 import org.loginsight.api.ParseException;
 import org.loginsight.api.ParsedEvent;
@@ -51,7 +56,8 @@ final class TaskBoard {
     private static final class Cursor {
         BoardSession session;
         long offset;
-        long modified;
+        BasicFileAttributes previous;
+        byte[] prefix = new byte[0];
         int invalid;
         boolean excluded;
         boolean hasSessionMetadata;
@@ -62,26 +68,32 @@ final class TaskBoard {
     private record DemoEvent(Path source, ParsedEvent event) { }
 
     private void refresh(Path path, Cursor c) throws IOException {
-        long size = Files.size(path);
-        long modified = Files.getLastModifiedTime(path).toMillis();
-        if (size == c.offset && modified == c.modified) {
-            return;
-        }
-        if (size < c.offset || (size == c.offset && modified != c.modified)) {
-            c.excluded = false;
-            c.hasSessionMetadata = false;
-            c.offset = 0;
-            c.invalid = 0;
-            c.session = new BoardSession(path.getFileName().toString());
-        }
-        if (c.excluded) {
-            c.offset = size;
-            c.modified = modified;
+        BasicFileAttributes file = Files.readAttributes(path, BasicFileAttributes.class);
+        long size = file.size();
+        boolean sameFile = c.previous != null && Objects.equals(file.fileKey(), c.previous.fileKey())
+                && file.creationTime().equals(c.previous.creationTime());
+        if (sameFile && size == c.offset && file.lastModifiedTime().equals(c.previous.lastModifiedTime())) {
             return;
         }
         try (FileChannel channel = FileChannel.open(path)) {
-            channel.position(c.offset);
             var bytes = Channels.newInputStream(channel);
+            // Some file systems expose no file key. Check the header before resuming a growing log.
+            byte[] prefix = bytes.readNBytes(512);
+            if (!sameFile || size <= c.offset || prefix.length < c.prefix.length
+                    || !Arrays.equals(c.prefix, 0, c.prefix.length, prefix, 0, c.prefix.length)) {
+                c.excluded = false;
+                c.hasSessionMetadata = false;
+                c.offset = 0;
+                c.invalid = 0;
+                c.session = new BoardSession(path.getFileName().toString());
+            }
+            c.previous = file;
+            c.prefix = prefix;
+            if (c.excluded) {
+                c.offset = size;
+                return;
+            }
+            channel.position(c.offset);
             var line = new java.io.ByteArrayOutputStream();
             byte[] buffer = new byte[32768];
             for (int length; (length = bytes.read(buffer)) != -1;) {
@@ -97,7 +109,6 @@ final class TaskBoard {
                             c.excluded = true;
                             c.session = null;
                             c.offset = size;
-                            c.modified = modified;
                             return;
                         }
                         if (event.isPresent()) {
@@ -109,7 +120,7 @@ final class TaskBoard {
                                 }
                             }
                         }
-                    } catch (ParseException ex) {
+                    } catch (ParseException | JSONException ex) {
                         c.invalid++;
                     }
                     c.offset += line.size() + 1L;
@@ -120,7 +131,6 @@ final class TaskBoard {
             }
             // A writer may still be appending the final UTF-8 line. Re-read it on the next poll.
         }
-        c.modified = modified;
     }
 
     private void loadDemo() throws IOException {
@@ -174,7 +184,11 @@ final class TaskBoard {
                     throw new IllegalArgumentException("请选择 CodexTrace 导出的会话片段");
                 }
                 int round = Integer.parseInt(record.requestId().substring("round-".length()));
-                JSONObject entry = new JSONObject(record.message());
+                JSONTokener message = new JSONTokener(record.message());
+                JSONObject entry = new JSONObject(message);
+                if (message.nextClean() != 0) {
+                    throw new IllegalArgumentException("会话片段正文含多余内容");
+                }
                 String entryTitle = entry.getString("title");
                 String role = entry.getString("role");
                 String text = entry.getString("text");
@@ -184,7 +198,7 @@ final class TaskBoard {
                 }
                 title = entryTitle;
                 previousRound = round;
-                fragment.title = title;
+                fragment.setTitle(title);
                 BoardSession.Turn turn = fragment.turns.computeIfAbsent(record.requestId(),
                         key -> new BoardSession.Turn(key, record.timestamp().toString(), null));
                 turn.sourceOrdinal = round;
@@ -232,13 +246,14 @@ final class TaskBoard {
                         refresh(path, cursor);
                     } catch (IOException ex) {
                         invalid++;
+                        continue;
                     }
                     if (cursor.excluded) {
                         continue;
                     }
                     invalid += cursor.invalid;
                     if (titles.containsKey(cursor.session.id)) {
-                        cursor.session.title = titles.get(cursor.session.id);
+                        cursor.session.setTitle(titles.get(cursor.session.id));
                     }
                     if (sessionId.isEmpty() || sessionId.equals(cursor.session.id)) {
                         data.put(cursor.session.id, cursor.session);
@@ -254,7 +269,7 @@ final class TaskBoard {
         if (action.equals("list")) {
             JSONArray list = new JSONArray();
             data.values().stream().filter(s -> !s.turns.isEmpty())
-                    .sorted(Comparator.comparing((BoardSession s) -> s.time).reversed()
+                    .sorted(Comparator.comparing((BoardSession s) -> s.time, Comparator.nullsLast(Comparator.reverseOrder()))
                             .thenComparing(s -> s.id)).forEach(s -> list.put(s.summary()));
             if (!demo && list.isEmpty()) {
                 result.put("searchedDirectory", sessions.toString());
@@ -269,7 +284,7 @@ final class TaskBoard {
                 data.values().stream().filter(s -> s != selected).forEach(s -> s.search(q, hits));
             }
             hits.sort(Comparator.comparingInt((JSONObject h) -> h.getInt("score")).reversed()
-                    .thenComparing(h -> h.getString("time"), Comparator.reverseOrder()));
+                    .thenComparing(h -> Instant.parse(h.getString("time")), Comparator.reverseOrder()));
             return result.put("hits", new JSONArray(hits.subList(0, Math.min(100, hits.size()))))
                     .put("found", hits.size());
         }

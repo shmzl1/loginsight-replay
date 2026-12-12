@@ -16,11 +16,57 @@ SHARED = ROOT / "samples/shared/excel-id.jsonl"
 
 
 class BoardTests(unittest.TestCase):
+    def test_replacement_resets_session_and_rechecks_background_source(self):
+        with tempfile.TemporaryDirectory() as temp:
+            sessions = Path(temp, "sessions")
+            sessions.mkdir()
+            path = sessions / "rollout-same.jsonl"
+
+            def replace(sid, text, **metadata):
+                rows = [("session_meta", {"id": sid, **metadata}),
+                        ("event_msg", {"type": "user_message", "turn_id": "t", "message": text})]
+                incoming = path.with_suffix(".tmp")
+                incoming.write_bytes(b"".join(
+                    json.dumps({"timestamp": "2026-01-01T00:00:00Z", "type": kind, "payload": payload}).encode()
+                    + b"\n" for kind, payload in rows))
+                os.replace(incoming, path)
+
+            with patch.dict(os.environ, {"CODEX_HOME": temp, "CODEXTRACE_SESSION_ID": ""}), server() as address:
+                replace("old", "old question")
+                self.assertEqual(query(address, "board")[1]["sessions"][0]["id"], "old")
+                replace("new", "a longer replacement question")
+                sessions_now = query(address, "board")[1]["sessions"]
+                self.assertEqual([(s["id"], s["title"]) for s in sessions_now],
+                                 [("new", "a longer replacement question")])
+                self.assertEqual(query(address, "board", action="search", q="old question")[1]["found"], 0)
+                replace("background", "background question", thread_source="guardian_review")
+                self.assertEqual(query(address, "board")[1]["sessions"], [])
+                self.assertEqual(query(address, "board", action="search", q="question")[1]["found"], 0)
+                replace("resumed", "a visible replacement question " * 8)
+                self.assertEqual(query(address, "board")[1]["sessions"][0]["id"], "resumed")
+
+    def test_same_second_order_in_list_and_search(self):
+        with tempfile.TemporaryDirectory() as temp:
+            sessions = Path(temp, "sessions")
+            sessions.mkdir()
+            for sid, suffix in (("first", "Z"), ("second", ".100Z")):
+                stamp = "2026-01-01T00:00:00" + suffix
+                rows = [{"type": "session_meta", "payload": {"id": sid}},
+                        {"type": "event_msg", "payload": {"type": "user_message", "turn_id": "t",
+                                                          "message": "same keyword"}}]
+                (sessions / f"rollout-{sid}.jsonl").write_text(
+                    "".join(json.dumps({"timestamp": stamp, **row}) + "\n" for row in rows), encoding="utf-8")
+            with patch.dict(os.environ, {"CODEX_HOME": temp, "CODEXTRACE_SESSION_ID": ""}), server() as address:
+                entries = query(address, "board")[1]["sessions"]
+                hits = query(address, "board", action="search", q="keyword")[1]["hits"]
+                self.assertEqual([s["id"] for s in entries], ["second", "first"])
+                self.assertEqual([h["session"] for h in hits], ["second", "first"])
+
     def test_agent_provider_is_discovered_and_owns_its_input(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             source = ROOT / "app/tests/fixtures/FixtureAgent.java"
-            api_jar = ROOT / "api/target/loginsight-api-0.4.0.jar"
+            api_jar = ROOT / "api/target/loginsight-api-0.4.1.jar"
             subprocess.run(["javac", "--release", "17", "-cp", str(api_jar), "-d", temp, str(source)],
                            check=True)
             plugin = root / "fixture-agent.jar"
@@ -35,7 +81,8 @@ class BoardTests(unittest.TestCase):
             (sessions / "rollout-test.jsonl").write_text(sample, encoding="utf-8")
             fixture = root / "fixture-traces"
             fixture.mkdir()
-            trace = 'session\t' + json.dumps({"id": session_id, "cwd": "fixture"}) + '\nuser\t{"text":"Fixture request"}\n'
+            trace = ('session\t' + json.dumps({"id": session_id, "cwd": "fixture"})
+                     + '\nuser\tbroken\nuser\t{"text":"Fixture request"}\n')
             (fixture / "outside-rollout.trace").write_text(trace, encoding="utf-8")
             (fixture / "ignore.txt").write_text('user\t{"text":"Unrelated"}\n', encoding="utf-8")
 
@@ -48,12 +95,14 @@ class BoardTests(unittest.TestCase):
                 for agent, project in [("codex", "atlas-ui"), ("fixture-agent", "fixture")]:
                     status, result = query(address, "board", agent=agent, mode="live")
                     self.assertEqual(status, 200)
+                    self.assertEqual(result["invalid"], 1 if agent == "fixture-agent" else 0)
                     self.assertEqual([(s["id"], s["project"]) for s in result["sessions"]],
                                      [(session_id, project)])
                 status, result = query(address, "board", agent="fixture-agent", action="turn",
                                        session=session_id, turn="turn-1")
                 self.assertEqual(status, 200)
                 self.assertEqual(result["turn"]["parts"][0]["text"], "Fixture request")
+                self.assertEqual(query(address, "board", agent="fixture-agent")[1]["invalid"], 1)
                 self.assertEqual(query(address, "board", agent="codex", action="search",
                                        q="Fixture request")[1]["found"], 0)
                 self.assertEqual(query(address, "board", agent="jsonl")[0], 400)
@@ -90,6 +139,16 @@ class BoardTests(unittest.TestCase):
                 self.assertEqual(board("search", **search)["found"], 0)
                 bad = content.replace("round-2", "round-0", 1)
                 status, error = query(address, "shared-session", agent="codex", file=SHARED.name, content=bad)
+                self.assertEqual(status, 400)
+                self.assertIn("excel-id.jsonl 第 3 行", error["error"])
+                self.assertEqual(board()["sessions"], original)
+
+                lines = content.splitlines()
+                row = json.loads(lines[2])
+                row["message"] += " junk"
+                lines[2] = json.dumps(row)
+                status, error = query(address, "shared-session", agent="codex", file=SHARED.name,
+                                      content="\n".join(lines))
                 self.assertEqual(status, 400)
                 self.assertIn("excel-id.jsonl 第 3 行", error["error"])
                 self.assertEqual(board()["sessions"], original)

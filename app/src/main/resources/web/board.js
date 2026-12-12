@@ -651,7 +651,12 @@ async function search() {
     el('p', '命中 ' + j.found + ' 轮' + (j.found > 100 ? ' · 显示前 100 轮' : ''), 'summary'),
   );
   for (const hit of j.hits) {
-    const b = btn('', () => openHit(hit), 'hit');
+    const b = btn('', () => {
+      const choice = ++choiceSeq;
+      openHit(hit, choice).catch((error) => {
+        if (choice === choiceSeq) empty($('results'), '历史原文加载失败：' + error.message);
+      });
+    }, 'hit');
     b.dataset.session = hit.session;
     b.append(
       el('strong', hit.title || '未命名会话'),
@@ -665,12 +670,11 @@ async function search() {
   if (!j.hits.length) empty(dest, '没有匹配的历史轮次，请换一个关键词。');
 }
 $('back').onclick = search;
-async function openHit(hit) {
-  const seq = ++choiceSeq;
+async function openHit(hit, seq) {
   const j = await api('detail', { session: hit.session });
   if (seq !== choiceSeq) return;
   const idx = j.turns.findIndex((t) => t.id === hit.turn);
-  if (idx < 0) return;
+  if (idx < 0) throw Error('该轮次已不可用，请重新搜索。');
   const neighbors = j.turns.slice(Math.max(0, idx - 1), idx + 2);
   const items = await Promise.all(
     neighbors.map((t) => api('turn', { session: hit.session, turn: t.id })),
@@ -767,6 +771,11 @@ async function openHit(hit) {
   }
   matched.scrollIntoView({ block: 'nearest' });
 }
+function selectedContextTitle(c) {
+  const source = c.s.titleSource;
+  if (!source || c.checks.get(source.turn)?.has(source.part)) return c.s.title;
+  return '共享会话';
+}
 function preview() {
   const c = context;
   const parts = [];
@@ -779,7 +788,7 @@ function preview() {
     });
   }
   const raw = parts.length
-    ? ['# ' + c.s.title, '项目：' + c.s.project + '\n来源会话：' + c.s.id, ...parts].join('\n\n') +
+    ? ['# ' + selectedContextTitle(c), '项目：' + c.s.project + '\n来源会话：' + c.s.id, ...parts].join('\n\n') +
       '\n'
     : '';
   const content = raw.replace(/\r\n?/g, '\n');
@@ -824,7 +833,7 @@ $('downloadShared').onclick = () => {
   const c = context;
   if (!c) return;
   const rows = [];
-  const title = redactSharedText(c.s.title).trim() || '共享会话';
+  const title = redactSharedText(selectedContextTitle(c)).trim() || '共享会话';
   for (const turn of c.items) {
     const round = turn.ordinal ?? (c.index.indexOf(turn.id) + 1);
     for (const [i, part] of turn.parts.entries()) {

@@ -1,5 +1,6 @@
 package org.loginsight.app;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,12 +15,13 @@ final class BoardSession {
     final Map<String, Turn> turns = new LinkedHashMap<>();
     String id;
     String project = "项目未知";
-    String title = "";
+    private String title = "";
+    private JSONObject titleSource;
     String state = "状态未知";
     String last = "";
     String latestRequest = "";
     long eventCount;
-    String time = "";
+    Instant time;
     Long total;
     private Turn current;
     private String startedTurn = "";
@@ -30,6 +32,11 @@ final class BoardSession {
 
     BoardSession(String id) {
         this.id = id;
+    }
+
+    void setTitle(String title) {
+        this.title = title;
+        titleSource = null;
     }
 
     static final class Turn {
@@ -89,7 +96,7 @@ final class BoardSession {
         if (current == null || kind.equals("start") || kind.equals("context")) {
             current = t;
         }
-        time = timestamp;
+        time = event.timestamp();
         eventCount++;
         switch (kind) {
             case "context" -> { }
@@ -139,6 +146,8 @@ final class BoardSession {
                 }
                 if (kind.equals("user") && title.isBlank()) {
                     title = text.lines().findFirst().orElse("").split("[。！？]", 2)[0].strip();
+                    // The generated title belongs to this prompt and follows its export selection.
+                    titleSource = new JSONObject().put("turn", t.id).put("part", t.parts.size());
                 }
                 if (kind.equals("waiting")) {
                     if (f.optBoolean("async")) {
@@ -174,7 +183,9 @@ final class BoardSession {
 
     JSONObject summary() {
         return new JSONObject().put("id", id).put("title", title.isBlank() ? "未命名会话" : title)
-                .put("project", project).put("state", asynchronousQuestions.isEmpty() ? state : "待处理").put("time", time).put("action", last)
+                .put("titleSource", titleSource)
+                .put("project", project).put("state", asynchronousQuestions.isEmpty() ? state : "待处理")
+                .put("time", time == null ? "" : time.toString()).put("action", last)
                 .put("latestRequest", latestRequest.substring(0, Math.min(240, latestRequest.length())))
                 .put("startedTurn", startedTurn).put("startedAt", startedAt).put("endedTurn", endedTurn)
                 .put("eventCount", eventCount).put("tokens", total == null ? JSONObject.NULL : total).put("count", turns.size());

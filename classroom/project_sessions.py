@@ -1,6 +1,7 @@
 ﻿"""Project only the two explicitly bound classroom Codex rollouts into the local board."""
 import argparse
 import json
+import ntpath
 import os
 import re
 import time
@@ -10,7 +11,7 @@ from pathlib import Path
 PROJECT = "课堂任务列表"
 UUID = re.compile(r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", re.I)
 ABSOLUTE = re.compile(r"""(?ix)(?:file:/+|(?:/?[a-z]:[\\/])|\\\\[^\s"'<>]+[\\/]|/(?:users|home|mnt|private|tmp)/)[^\s"'<>）)\]]*""")
-SECRET = re.compile(r"(?i)(?:sk-[\w-]{15,}|gh[pousr]_[\w-]{12,}|-----BEGIN .*PRIVATE KEY-----|bearer\s+\S+|[\w.+-]+@[\w.-]+\.[a-z]{2,})")
+SECRET = re.compile(r"(?i)(?:sk-[\w-]{15,}|(?:gh[pousr]_|github_pat_)[\w-]{12,}|-----BEGIN .*PRIVATE KEY-----|bearer\s+\S+|[\w.+-]+@[\w.-]+\.[a-z]{2,})")
 VISIBLE = {"UserMessage", "AgentMessage"}
 PAGE_PATH = r"""(?:(?:-LiteralPath|-Path)[ \t]+)?(?:index\.html|'index\.html'|"index\.html")"""
 SEARCH_TEXT = r"""(?:[\w.][\w.-]*|'[\w .-]+'|"[\w .-]+")"""
@@ -42,8 +43,16 @@ def safe_command(item, cwd):
     # Limit class-visible commands to reads of the public page. Never expose directory listings,
     # environment dumps, shell arguments carrying machine paths, or arbitrary tool output.
     cmd = item.get("command", [])
-    if not isinstance(cmd, list) or not cmd or not isinstance(cmd[-1], str):
+    if not isinstance(cmd, list) or not cmd or not all(isinstance(arg, str) for arg in cmd):
         return None
+    if len(cmd) > 1:
+        shell = ntpath.basename(cmd[0]).casefold()
+        if shell not in {"powershell", "powershell.exe", "pwsh", "pwsh.exe"}:
+            return None
+        if len(cmd) < 3 or cmd[-2].casefold() not in {"-command", "-c"}:
+            return None
+        if any(arg.casefold() not in {"-nologo", "-noprofile", "-noninteractive"} for arg in cmd[1:-2]):
+            return None
     body = cmd[-1].strip()
     if not PAGE_READ.fullmatch(body) or SECRET.search(body):
         return None

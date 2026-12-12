@@ -72,6 +72,24 @@ def codex_exe():
     return str(max(hits, key=lambda p:p.stat().st_mtime)) if hits else None
 
 
+def stop_child(process):
+    """Reap this run's child even if Windows cannot start or finish taskkill."""
+    if process.poll() is not None:
+        return True
+    try:
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                       capture_output=True, creationflags=HIDE, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    try:
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=5)
+        return True
+    except (OSError, subprocess.TimeoutExpired):
+        return process.poll() is not None
+
+
 class Lesson:
     def __init__(self):
         self.app, self.jar, self.plugin_jar = application_root()
@@ -154,6 +172,8 @@ class Lesson:
             self.busy = True
             self.resume_result = ""
         def worker():
+            result = "续轮启动或执行失败，请点击本地回放。"
+            p = None
             try:
                 b=self.bindings["B"]
                 cmd=[self.cli,"exec","-s","read-only","resume","--skip-git-repo-check",b["id"],"-"]
@@ -163,19 +183,24 @@ class Lesson:
                 p.communicate((QUESTION+"\n").encode("utf-8"),timeout=RESUME_TIMEOUT)
                 result="本轮已返回，请查看看板。" if p.returncode==0 else "实时服务未成功，请点击本地回放。"
             except subprocess.TimeoutExpired:
-                # communicate() leaves the process alive. Stop this invocation and its children.
-                subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"],
-                               capture_output=True, creationflags=HIDE)
-                if p.poll() is None:
-                    p.kill()
-                p.wait()
-                result = "续轮超时，进程已结束。请点击本地回放。"
+                if stop_child(p):
+                    result = "续轮超时，进程已结束。请点击本地回放。"
+                else:
+                    result = "续轮超时，未能结束进程。请点击本地回放。"
             except OSError:
-                result = "续轮启动或执行失败，请点击本地回放。"
+                if p is not None:
+                    stop_child(p)
+            finally:
+                with self.resume_lock:
+                    self.resume_result = result
+                    self.busy = False
+        try:
+            threading.Thread(target=worker,daemon=True).start()
+        except RuntimeError:
             with self.resume_lock:
-                self.resume_result = result
+                self.resume_result = "续轮启动失败，请点击本地回放。"
                 self.busy = False
-        threading.Thread(target=worker,daemon=True).start()
+            return False
         return True
 
     def gui(self):
@@ -250,8 +275,7 @@ class Lesson:
     def close(self):
         self.finished.set()
         for p in reversed(self.children):
-            if p.poll() is None:
-                subprocess.run(["taskkill","/PID",str(p.pid),"/T","/F"],capture_output=True,creationflags=HIDE)
+            stop_child(p)
         if ACTIVE.is_file() and read_json(ACTIVE)["key"]==self.key:ACTIVE.unlink()
 
 
@@ -285,10 +309,16 @@ class Handler(BaseHTTPRequestHandler):
             room.actions.put(("stop",None));return self.reply(200)
         if self.headers.get("Origin")!=room.addr:return self.reply(403)
         if self.path=="/submit" and self.headers.get("X-Classroom")=="local":
-            n=int(self.headers.get("Content-Length","0"))
-            if not 0 < n <= 1024:return self.reply(400)
-            try:text=json.loads(self.rfile.read(n))["prompt"]
-            except (ValueError,KeyError):return self.reply(400)
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+                if not 0 < n <= 1024:
+                    return self.reply(400)
+                payload = json.loads(self.rfile.read(n))
+            except ValueError:
+                return self.reply(400)
+            if not isinstance(payload, dict) or not isinstance(payload.get("prompt"), str):
+                return self.reply(400)
+            text = payload["prompt"]
             if room.send(text):return self.reply(200,"已发送到真实会话 B。请返回看板观察；如无响应可点本地回放。")
             return self.reply(409,"请核对固定指令，或等待上一轮结束。")
         if self.path=="/window/pad" and self.headers.get("X-Classroom")=="local":

@@ -1,12 +1,26 @@
 ﻿"""Check the classroom privacy and live projection boundaries without reading real user sessions."""
+import io
 import json
+import os
+import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 from project_sessions import clean_text, load_source, safe_command
 
 
 class ClassroomProjectionTests(unittest.TestCase):
+    def test_command_wrapper_must_only_run_the_allowed_read(self):
+        body = "Get-Content index.html"
+        item = {"command": [r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+                            "-NoProfile", "-Command", body], "aggregated_output": "page text"}
+        self.assertEqual(safe_command(item, "")["command"], [body])
+        for args in (["unrelated-tool", body], ["pwsh", "-File", body],
+                     ["pwsh", "-Command", "other command", "-Command", body]):
+            self.assertIsNone(safe_command({**item, "command": args}, ""))
+
     def test_only_single_page_reads_expose_output(self):
         def project(command):
             return safe_command({"command": [command], "aggregated_output": "page text"}, "")
@@ -67,6 +81,54 @@ class ClassroomProjectionTests(unittest.TestCase):
         self.assertNotIn("Private", clean_text(sample, r'C:\Users\Test\Private\page'))
         self.assertNotIn("Private", clean_text(sample.replace("\\", "\\\\"), r'C:\Users\Test\Private\page'))
         self.assertNotIn("example.org", clean_text("student@example.org", ""))
+        placeholder = "github_pat_" + "x" * 25
+        self.assertEqual(clean_text(placeholder, ""), "[隐去]")
+        self.assertIsNone(safe_command({"command": ["Select-String -Path index.html -Pattern " + placeholder]}, ""))
+
+
+@unittest.skipUnless(os.name == "nt", "The optional classroom launcher runs on Windows")
+class ClassroomHostTests(unittest.TestCase):
+    def test_timeout_always_reports_result_and_releases_busy(self):
+        import host
+
+        room = host.Lesson.__new__(host.Lesson)
+        room.resume_lock = threading.Lock()
+        room.busy = False
+        room.live = True
+        room.cli = "demo"
+        room.children = []
+        room.bindings = {"B": {"id": "demo", "cwd": "demo"}}
+        process = Mock(pid=42)
+        process.communicate.side_effect = subprocess.TimeoutExpired("demo", 1)
+        process.poll.return_value = None
+        with patch.object(host.subprocess, "Popen", return_value=process), \
+                patch.object(host.subprocess, "run", side_effect=FileNotFoundError), \
+                patch.object(host.threading, "Thread") as thread:
+            # Invoke the worker synchronously, without creating a child process or a thread.
+            thread.return_value.start.side_effect = lambda: thread.call_args.kwargs["target"]()
+            self.assertTrue(room.send(host.QUESTION))
+            process.kill.assert_called_once()
+            process.wait.assert_called_once_with(timeout=5)
+            self.assertFalse(room.busy)
+            self.assertIn("进程已结束", room.resume_result)
+            self.assertIn("本地回放", room.resume_result)
+            process.kill.side_effect = PermissionError
+            self.assertTrue(room.send(host.QUESTION))
+            self.assertFalse(room.busy)
+            self.assertIn("未能结束进程", room.resume_result)
+
+    def test_invalid_submission_returns_400_before_starting_a_turn(self):
+        import host
+
+        for length, body in (("abc", b"{}"), ("4", b"null"), ("2", b"[]"), ("12", b'{"prompt":7}')):
+            request = Mock(path="/submit", rfile=io.BytesIO(body))
+            request.local.return_value = True
+            request.server.room.addr = "http://127.0.0.1:1234"
+            request.headers = {"Origin": request.server.room.addr, "Content-Length": length,
+                               "X-Classroom": "local"}
+            host.Handler.do_POST(request)
+            request.reply.assert_called_once_with(400)
+            request.server.room.send.assert_not_called()
 
 
 if __name__ == "__main__":

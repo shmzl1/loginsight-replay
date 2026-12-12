@@ -1,8 +1,11 @@
 package org.loginsight.plugin.codex;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.loginsight.api.ParseException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -42,6 +45,24 @@ class RolloutParserTest {
     @Test
     void missingUsageDoesNotCreateZeroMeasurement() throws ParseException {
         assertTrue(parser.readEvent(record("token_usage_record", new JSONObject())).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1.9", "-0.5", "-1", "18446744073709551617"})
+    void dropsInvalidCountsWithoutLosingTheOtherSnapshot(String count) throws ParseException {
+        JSONObject invalid = new JSONObject().put("total_tokens", new BigDecimal(count));
+        JSONObject usage = new JSONObject().put("thread_token_usage", invalid).put("turn_token_usage", invalid);
+        assertTrue(parser.readEvent(record("token_usage_record", usage)).isEmpty());
+
+        usage.put("turn_token_usage", new JSONObject().put("total_tokens", 0));
+        JSONObject turn = new JSONObject(parser.parse(record("token_usage_record", usage)).message());
+        assertFalse(turn.has("total"));
+        assertEquals(0, turn.getLong("turnTotal"));
+
+        usage.put("thread_token_usage", new JSONObject().put("total_tokens", 30)).put("turn_token_usage", invalid);
+        JSONObject thread = new JSONObject(parser.parse(record("token_usage_record", usage)).message());
+        assertEquals(30, thread.getLong("total"));
+        assertFalse(thread.has("turnTotal"));
     }
 
     @Test

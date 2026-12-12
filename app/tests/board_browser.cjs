@@ -43,6 +43,16 @@ async function checkSharedContext(page, draft, address) {
   await preview.filter({ hasText: '可信的上一轮累计值' }).waitFor();
   await page.locator('.choices > label input:not(:checked)').check();
   assert.match(await preview.textContent(), /第 2 轮[\s\S]*1,299,453 Token/);
+  // This title comes from the first prompt. Deselecting it must remove the title too.
+  await page.locator('.choices > label input').first().uncheck();
+  assert(!(await preview.textContent()).includes(localTitle));
+  const partialDownload = page.waitForEvent('download');
+  await page.locator('#downloadShared').click();
+  const partial = fs.readFileSync(await (await partialDownload).path(), 'utf8');
+  assert(!partial.includes(localTitle));
+  const second = JSON.parse(partial.trim());
+  assert.equal(second.requestId, 'round-2');
+  assert.match(JSON.parse(second.message).text, /1,299,453 Token/);
   await page.locator('#close').click();
 
   await page.reload();
@@ -78,10 +88,21 @@ async function checkSharedContext(page, draft, address) {
   await draft.locator('textarea').press('Control+v');
   await draft.waitForFunction((v) => document.querySelector('textarea').value === v, md);
   await page.bringToFront();
-  await page.locator('#close').click();
-  page.once('dialog', (dialog) => dialog.accept());
-  await card.locator('.shared-remove').click();
+  // Keep a search result open in one tab while another tab deletes its source.
+  await page.locator('#back').click();
+  const staleHit = page.locator('.hit').filter({ hasText: sharedTitle });
+  await staleHit.waitFor();
+  await draft.goto(address + '/board?agent=codex');
+  draft.once('dialog', (dialog) => dialog.accept());
+  const otherCard = draft.locator('.shared-task').filter({ hasText: sharedTitle });
+  await otherCard.locator('.shared-remove').click();
+  await otherCard.waitFor({ state: 'detached' });
+  await page.bringToFront();
+  await staleHit.click();
+  await page.locator('#results').getByText(/历史原文加载失败/).waitFor();
+  assert(await preview.isHidden());
   await card.waitFor({ state: 'detached' });
+  await query.clear();
   await query.fill('学号前导零');
   await noHits.waitFor();
 }
@@ -90,7 +111,7 @@ async function run() {
   const windows = process.platform === 'win32';
   const args = [
     '0',
-    'plugins/jsonl/target/loginsight-jsonl-0.4.0.jar',
+    'plugins/jsonl/target/loginsight-jsonl-0.4.1.jar',
     '--sessions',
     'samples/codex/token-history',
   ];

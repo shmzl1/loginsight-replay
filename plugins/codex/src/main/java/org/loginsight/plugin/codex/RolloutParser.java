@@ -2,6 +2,7 @@ package org.loginsight.plugin.codex;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -130,8 +131,18 @@ public final class RolloutParser implements AgentLogParser {
         if (data != null) {
             for (String key : new String[]{total, perTurn}) {
                 JSONObject value = data.optJSONObject(key);
-                if (value != null && value.opt("total_tokens") instanceof Number n && n.longValue() >= 0) {
-                    result.put(key.equals(total) ? "total" : "turnTotal", n.longValue());
+                if (value == null || !(value.opt("total_tokens") instanceof Number n)) {
+                    continue;
+                }
+                long tokens;
+                try {
+                    tokens = new BigDecimal(n.toString()).longValueExact();
+                } catch (ArithmeticException invalidCount) {
+                    // A fractional or overflowing count does not invalidate the other snapshot.
+                    continue;
+                }
+                if (tokens >= 0) {
+                    result.put(key.equals(total) ? "total" : "turnTotal", tokens);
                 }
             }
         }
