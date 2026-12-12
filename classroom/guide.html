@@ -3,7 +3,7 @@
 <p>第 15 组 · 黄钧主讲。CodexTrace 是可扩展的 Agent 日志解析平台。以下步骤使用 Java 17、浏览器和包内公开样例。</p>
 <p>在 <code>release\CodexTrace</code> 打开两个 PowerShell 窗口，各运行一条命令。两个实例只读取指定的样例目录。</p>
 <pre>.\app\replay.cmd 8080 --sessions .\samples\token-demo
-.\app\replay.cmd 8081 .\plugins\jsonl\target\loginsight-jsonl-0.4.0.jar --sessions .\samples\token-demo</pre>
+.\app\replay.cmd 8081 .\plugins\jsonl\target\loginsight-jsonl-0.4.1.jar --sessions .\samples\token-demo</pre>
 <p>分别打开终端打印的地址，默认使用 <code>http://127.0.0.1:8080/</code> 和 <code>http://127.0.0.1:8081/</code>。两个首页都点「Codex」。</p>
 <table><thead><tr><th>时间</th><th>我点什么或输入什么</th><th>屏幕会出现什么</th><th>我讲哪一句</th></tr></thead><tbody>
 <tr><td>0:00–1:30</td><td>在 8080 点「离线样例」，指向任务、Token 柱和顶部搜索框。</td><td>三个公开项目，当前选中 release-notes。</td><td>我需要同时看多个任务，找出哪一轮消耗高，还要找回上次解决问题的做法。</td></tr>

@@ -17,7 +17,7 @@ CodexTrace 是一个可扩展的 Agent 日志解析平台。开发者同时跟�
 
 ## 快速开始
 
-**CodexTrace 0.4.0** 将本组开发的日志回放工具扩展为按 Agent 进入的看板。首页由插件生成，各看板分别管理会话与共享片段。发行物附有专用 Token 排查记录，可以在没有本机 Codex 会话的电脑上完整演示。
+**CodexTrace 0.4.1** 将本组开发的日志回放工具扩展为按 Agent 进入的看板。首页由插件生成，各看板分别管理会话与共享片段。发行物附有专用 Token 排查记录，可以在没有本机 Codex 会话的电脑上完整演示。
 
 ### 运行环境
 
@@ -47,13 +47,13 @@ mvn -B -ntp package
 在同一目录启动应用并加载 JSONL 插件。这里使用端口 8081，便于直接试用共享导入和跨服务回放。
 
 ```powershell
-.\app\replay.cmd 8081 .\plugins\jsonl\target\loginsight-jsonl-0.4.0.jar
+.\app\replay.cmd 8081 .\plugins\jsonl\target\loginsight-jsonl-0.4.1.jar
 ```
 
 macOS 和 Linux 用户在仓库根目录执行对应的启动命令。
 
 ```sh
-sh app/replay.sh 8081 plugins/jsonl/target/loginsight-jsonl-0.4.0.jar
+sh app/replay.sh 8081 plugins/jsonl/target/loginsight-jsonl-0.4.1.jar
 ```
 
 ### 运行发行物
@@ -63,7 +63,7 @@ sh app/replay.sh 8081 plugins/jsonl/target/loginsight-jsonl-0.4.0.jar
 **课堂演示**建议直接使用以下命令。它同时加载 JSONL 插件和两条固定的公开会话，适用于 Token 历史搜索和 Excel 片段导入。浏览器打开 [http://127.0.0.1:8081/](http://127.0.0.1:8081/)，点击 **Codex**。此时「实时看板」只读取指定的样例目录，左侧可以切换「离线样例」播放三项公开任务。
 
 ```powershell
-.\app\replay.cmd 8081 .\plugins\jsonl\target\loginsight-jsonl-0.4.0.jar --sessions .\samples\token-demo
+.\app\replay.cmd 8081 .\plugins\jsonl\target\loginsight-jsonl-0.4.1.jar --sessions .\samples\token-demo
 ```
 
 **查看自己的会话**时，在同一目录用默认命令启动，打开 [http://127.0.0.1:8080/](http://127.0.0.1:8080/)。默认启用基础文本解析和 Codex 插件。要同时导入 JSONL，使用前面源码启动步骤里的 8081 命令，省略 `--sessions` 即可使用本机会话目录。
@@ -72,7 +72,7 @@ sh app/replay.sh 8081 plugins/jsonl/target/loginsight-jsonl-0.4.0.jar
 .\app\replay.cmd
 ```
 
-`app/replay.cmd` 与 `app/replay.sh` 按脚本位置查找 `app/target/loginsight-app-0.4.0.jar`、`app/target/lib/` 和 `samples/`。插件参数中的相对路径从启动目录解析。发行物的提交、Tag、文件摘要和验证结果见并列的 `release/RELEASE.md`。[Maven 版本定义](pom.xml)
+`app/replay.cmd` 与 `app/replay.sh` 按脚本位置查找 `app/target/loginsight-app-0.4.1.jar`、`app/target/lib/` 和 `samples/`。插件参数中的相对路径从启动目录解析。发行物的提交、Tag、文件摘要和验证结果见并列的 `release/RELEASE.md`。[Maven 版本定义](pom.xml)
 
 ### 打开首页和指定会话目录
 
@@ -101,13 +101,13 @@ Codex 会话目录依次取启动参数 `--sessions`、`CODEX_HOME` 下的 `sess
 
 在「轮次对话」中可以用下拉框切换轮次。问答按原顺序展示，命令及输出在「执行记录」中展开。停留在旧轮次时，点击「第 N 轮已更新」可查看新内容。结束一次回复后，仍能在原会话继续提问。
 
-**状态来源。** 实时看板递归读取 `rollout-*.jsonl`，只处理已写完的行。`task_started` 和 `task_complete` 分别标记本轮开始和结束，`turn_aborted` 表示中断。接口能识别部分请求用户输入的事件。页面不会仅凭静默时间或普通询问判定需要审批。后台 Guardian 审批会话按来源标记过滤。
+**状态来源。** 实时看板递归读取 `rollout-*.jsonl`，只处理已写完的行。`task_started` 和 `task_complete` 分别标记本轮开始和结束，`turn_aborted` 表示中断。接口能识别部分请求用户输入的事件。页面不会仅凭静默时间或普通询问判定需要审批。后台 Guardian 审批会话按来源标记过滤。同一路径的日志被替换后，看板重建该文件的读取位置和会话索引，重新核对来源。
 
 **用量来源。** 柱高和柱顶数字对应单轮，图表右上角显示会话累计。可对照 [Codex 解析器](plugins/codex/src/main/java/org/loginsight/plugin/codex/RolloutParser.java) 和 [轮次聚合](app/src/main/java/org/loginsight/app/BoardSession.java) 核对。
 
 | 日志提供的数据 | 看板如何显示 |
 | --- | --- |
-| 明确的本轮快照 | 优先使用 `turn_token_usage.total_tokens`。它是本轮截至该时刻的值，同一轮的新快照更新原值。 |
+| 明确的本轮快照 | 优先使用 `turn_token_usage.total_tokens`。它是本轮截至该时刻的值，同一轮的新快照更新原值。负数、带小数部分的数值和超出 64 位有符号整数范围的计数会被忽略。合法的 0 仍显示为 0。 |
 | 会话累计 | 读取 `thread_token_usage.total_tokens` 或 `token_count` 事件中 `info.total_token_usage.total_tokens`。重复快照不相加，已包含的缓存输入不重复计入。 |
 | 仅有累计快照 | 只有上一轮已结束、有可信的累计基线且当前累计更大时，才用两者之差计算本轮用量。没有可靠差值时保留缺失状态。 |
 | 未提供用量 | 会话累计显示「无用量记录」，轮次显示「无记录」。导入的共享片段显示「未提供」，不参与本机用量计算。 |
@@ -147,7 +147,7 @@ Copy-Item .\samples\codex\token-history\rollout-token-history-demo.jsonl .\targe
 
 ### 场景二 导入队友分享的 Excel 学号问题
 
-**发送方**在历史搜索里选中要分享的轮次和内容，检查标题、正文和命令输出中的私人信息，点击「导出会话片段（JSONL）」。文件只包含选中的非空段落及还原标题、轮次、角色和时间所需的字段。分享时会遮蔽部分常见路径、账户和凭据，仍应人工检查文件。
+**发送方**在历史搜索里选中要分享的轮次和内容，检查标题、正文和命令输出中的私人信息，点击「导出会话片段（JSONL）」。文件只包含选中的非空段落及还原标题、轮次、角色和时间所需的字段。如果标题来自未勾选的提问，预览和导出将使用「共享会话」作为标题。显式命名的标题保留。分享时会遮蔽部分常见路径、账户和凭据，仍应人工检查文件。
 
 **接收方**使用快速开始中加载 JSONL 插件的 8081 实例。在同一个 Codex 看板操作。
 
@@ -228,7 +228,7 @@ mvn -f plugins/jsonl/pom.xml clean package
 在已构建的仓库根目录启动并加载插件。若有同端口实例，先按 **Ctrl+C** 停止。
 
 ```powershell
-.\app\replay.cmd 8081 plugins/jsonl/target/loginsight-jsonl-0.4.0.jar
+.\app\replay.cmd 8081 plugins/jsonl/target/loginsight-jsonl-0.4.1.jar
 ```
 
 例如，[quota.jsonl](samples/quota.jsonl) 第 2 行会得到时间 `2026-05-12T08:00:04Z`、请求 `R-17`、服务 `quota`、级别 `ERROR` 和消息「获取连接超时」。解析器用 `JSONTokener` 检查对象后的剩余内容，拒绝尾随 `junk` 或第二个 JSON 值。数字类型的 `requestId` 和缺失字段会触发带字段名的 `ParseException`。回放页面提供 `text` 和 `jsonl` 两种选择。接入其他格式后，可以向 `POST /api/import` 发送 UTF-8 请求（`Content-Type: application/json`），在 JSON 对象中指定 `file`、`format` 和 `content`，核对响应中的 `imported` 和错误分布。[JSONL 解析与 JAR 测试](plugins/jsonl/src/test/java/org/loginsight/plugin/jsonl/JsonlLogParserTest.java) · [导入接口用例](app/tests/replay_e2e.py)
@@ -264,7 +264,7 @@ $classes = Join-Path $fixtureRoot 'classes'
 $services = Join-Path $classes 'META-INF\services'
 $traces = Join-Path $fixtureRoot 'traces'
 New-Item -ItemType Directory -Force -Path $services,$traces | Out-Null
-javac --release 17 -encoding UTF-8 -cp .\api\target\loginsight-api-0.4.0.jar -d $classes .\app\tests\fixtures\FixtureAgent.java
+javac --release 17 -encoding UTF-8 -cp .\api\target\loginsight-api-0.4.1.jar -d $classes .\app\tests\fixtures\FixtureAgent.java
 Set-Content -Encoding Ascii -Path "$services\org.loginsight.api.LogParser" -Value 'fixture.FixtureAgent'
 jar --create --file "$fixtureRoot\fixture-agent.jar" -C $classes .
 $trace = "session`t" + '{"id":"fixture-demo","cwd":"fixture"}' + "`nuser`t" + '{"text":"Fixture request"}'
@@ -274,7 +274,7 @@ Set-Content -Encoding Ascii -Path "$traces\example.trace" -Value $trace
 在同一个终端启动。端口后依次传入测试插件和 JSONL 插件，`--sessions` 指向刚才准备的输入目录。
 
 ```powershell
-.\app\replay.cmd 8083 "$fixtureRoot\fixture-agent.jar" .\plugins\jsonl\target\loginsight-jsonl-0.4.0.jar --sessions "$traces"
+.\app\replay.cmd 8083 "$fixtureRoot\fixture-agent.jar" .\plugins\jsonl\target\loginsight-jsonl-0.4.1.jar --sessions "$traces"
 ```
 
 打开 [8083 首页](http://127.0.0.1:8083/)，应同时出现 Codex 和 Fixture Agent。点击 **Fixture Agent**，看到 `fixture` 项目及正文 `Fixture request`。接入自己的插件时，将第一个 JAR 路径和输入目录替换为实际路径，再按插件的 `displayName()` 查找入口。
@@ -286,7 +286,7 @@ Set-Content -Encoding Ascii -Path "$traces\example.trace" -Value $trace
 **只保留外部 JSONL 插件**
 
 ```powershell
-.\app\replay.cmd 8081 .\plugins\jsonl\target\loginsight-jsonl-0.4.0.jar
+.\app\replay.cmd 8081 .\plugins\jsonl\target\loginsight-jsonl-0.4.1.jar
 ```
 
 **停用所有通过参数加载的插件**
@@ -350,11 +350,11 @@ node app/tests/board_browser.cjs
 | core · [core/replay/ReplayAnalyzerTest.java](core/src/test/java/org/loginsight/core/replay/ReplayAnalyzerTest.java) | 多请求、跨来源、相同时间戳、空输入 | `R-17` 与 `R-18` 分离。同一时刻先按导入次序再按行号排序。错误逐条计数，失败请求去重。 |
 | core · [core/ParserRegistryTest.java](core/src/test/java/org/loginsight/core/ParserRegistryTest.java) | 已注册、未安装、重名、空白及 `null` 格式 | 能选中正确实现。空标识在发现时报告提供者类名，缺失或重名在选择时报告格式名。首页只列 Agent 提供者。 |
 | plugins/jsonl · [plugin/jsonl/JsonlLogParserTest.java](plugins/jsonl/src/test/java/org/loginsight/plugin/jsonl/JsonlLogParserTest.java) | 正常五字段、畸形 JSON、尾随内容、缺字段、错误类型和独立 JAR | 解析「获取连接超时」，拒绝尾随文本和第二个 JSON 值。数字 `requestId` 触发带字段名的 `ParseException`。提供者的 `CodeSource` 必须是指定 JAR。 |
-| plugins/codex · [plugin/codex/RolloutParserTest.java](plugins/codex/src/test/java/org/loginsight/plugin/codex/RolloutParserTest.java) | 不同文件名、用量快照、缓存明细、无用量、推理记录和坏 JSON | 区分实时与离线匹配规则。总量 30、本轮 14，缓存不重复计算。缺字段不造零，忽略推理内容，坏 JSON 报错。 |
+| plugins/codex · [plugin/codex/RolloutParserTest.java](plugins/codex/src/test/java/org/loginsight/plugin/codex/RolloutParserTest.java) | 不同文件名、用量快照、缓存明细、无用量、推理记录和坏 JSON | 区分实时与离线匹配规则。总量 30、本轮 14，缓存不重复计算。缺字段不造零，忽略推理内容，坏 JSON 报错。非法计数不截断、不回绕，保留同条记录的其他合法字段。 |
 | [app/tests/replay_e2e.py](app/tests/replay_e2e.py) | 真实 HTTP 导入，停用和启用 JSONL，构造 `bad.txt` | `R-17` 从 3 条变 5 条，错误从 1 条变 2 条。逐条比对文件名、行号和原文。坏文件第 2 行返回 400，此前数据仍可查询。 |
-| [app/tests/board_e2e.py](app/tests/board_e2e.py) | 回放与复位、文件追加、重复用量、半行写入、会话筛选、第二个 Agent | `release-notes` 从进行中变为本轮已结束。`list-lab` 两轮是 30,043 和 15,239。搜索命中正确轮次，复位恢复初始快照，同 ID 会话与导入片段按 Agent 隔离。还检查 Guardian 排除、累计差值基线、片段第 3 行失败时整份回滚、排除当前会话及删除。 |
-| [app/tests/board_browser.cjs](app/tests/board_browser.cjs) | 从首页选择 Codex，回放、点柱、搜“筛选”、勾选两轮、复制粘贴和下载 | 粘贴到文本框的内容和下载的 Markdown 与预览一致。模拟剪贴板写入失败后仍能下载，整个操作无外部页面请求。另验证 Token 排查命中与加选、Excel 片段刷新保留、按轮导出 JSONL、跨会话搜索和删除。 |
-| [classroom/test_project_sessions.py](classroom/test_project_sessions.py) | 课堂会话绑定、路径与邮箱、允许显示的命令、异常事件和未写完的末行 | 拒绝错误绑定、备份文件和多行命令，隐去私人信息。跳过结构异常的事件后仍能读到下一条有效记录。 |
+| [app/tests/board_e2e.py](app/tests/board_e2e.py) | 回放与复位、文件追加、重复用量、半行写入、会话筛选、第二个 Agent | `release-notes` 从进行中变为本轮已结束。`list-lab` 两轮是 30,043 和 15,239。搜索命中正确轮次，复位恢复初始快照，同 ID 会话与导入片段按 Agent 隔离。覆盖 Guardian 过滤、累计基线、同名文件替换、同秒排序和插件坏行。片段第 3 行的轮号或内层 JSON 无效时整份回滚。 |
+| [app/tests/board_browser.cjs](app/tests/board_browser.cjs) | 从首页选择 Codex，回放、点柱、搜“筛选”、勾选两轮、复制粘贴和下载 | 粘贴到文本框的内容和下载的 Markdown 与预览一致。模拟剪贴板写入失败后仍能下载，整个操作无外部页面请求。另验证 Token 排查命中与加选、取消提问后自动标题隐藏、Excel 片段刷新保留、按轮导出 JSONL 和跨窗口删除后的失效命中提示。 |
+| [classroom/test_project_sessions.py](classroom/test_project_sessions.py) | 课堂会话绑定、路径与邮箱、允许显示的命令、异常事件和未写完的末行 | 拒绝错误绑定、备份文件和多行命令，隐去私人信息。跳过结构异常的事件后仍能读到下一条有效记录。Windows 下另用模拟进程验证超时清理、忙碌状态复位以及非法请求返回 400。 |
 
 JSONL 插件的 [Maven 配置](plugins/jsonl/pom.xml) 把 JAR 生成提前到 `process-test-classes`，Surefire 把实际产物路径注入 `plugin.jar`。测试通过隔离类加载器发现提供者，校验实际来源，再调用解析方法。共享分组、切换两轮和删除操作的人工核对步骤见[课程验收](#发行物与现场核对)。
 
@@ -421,7 +421,7 @@ JSONL 插件的 [Maven 配置](plugins/jsonl/pom.xml) 把 JAR 生成提前到 `p
 | Token 排查 | 按[场景一](#场景一-找回-token-显示异常的排查过程)进入指定样例目录对应的实时看板，选「整理发布验收清单」，搜“可信的上一轮累计值”。 | 命中「只修当前会话的 Token 显示」第 1 轮。加选第 2 轮，能核对定位过程、`null` 和回复中记录的 1,299,453。 |
 | 独立扩展 | 按下文启停 JSONL 插件，两次使用同一份 [excel-id.jsonl](samples/shared/excel-id.jsonl)。 | 未启用时提示缺少插件，启用后出现两轮原文。从另一会话搜索能定位第 2 轮，删除后该片段消失。 |
 | 回放与错误处理 | 在 8081 实例按[应用日志故障回放](#应用日志故障回放)导入 `campus.txt` 和 `quota.jsonl`，最后故意用 JSONL 解析文本文件。 | `R-17` 由 3 条变 5 条，08:00 UTC 的 ERROR 由 1 条变 2 条。「获取连接超时」对应 quota 第 2 行。失败时指明文件和行号，此前数据保留。 |
-| 质量与交付 | 核对[设计文档](docs/DESIGN.docx)的架构图和流程图、[测试断言及 CI](#测试与持续集成)、下方 Review 和 `release/RELEASE.md`。 | 在解压后的 `project/` 用 `git rev-parse HEAD` 和 `git rev-parse "v0.4.0^{commit}"` 核对提交，按记录逐个比对发行文件的 SHA-256，再从 `release/` 的可运行目录启动。 |
+| 质量与交付 | 核对[设计文档](docs/DESIGN.docx)的架构图和流程图、[测试断言及 CI](#测试与持续集成)、下方 Review 和 `release/RELEASE.md`。 | 在解压后的 `project/` 用 `git rev-parse HEAD` 和 `git rev-parse "v0.4.1^{commit}"` 核对提交，按记录逐个比对发行文件的 SHA-256，再从 `release/` 的可运行目录启动。 |
 
 #### 独立插件验收
 
@@ -440,7 +440,7 @@ JSONL 插件的 [Maven 配置](plugins/jsonl/pom.xml) 把 JAR 生成提前到 `p
 按 **Ctrl+C** 停止服务，在同一目录运行以下命令。
 
 ```powershell
-.\app\replay.cmd 8081 .\plugins\jsonl\target\loginsight-jsonl-0.4.0.jar --sessions .\samples\token-demo
+.\app\replay.cmd 8081 .\plugins\jsonl\target\loginsight-jsonl-0.4.1.jar --sessions .\samples\token-demo
 ```
 
 打开 `http://127.0.0.1:8081/`，从首页进入 Codex，重复导入。左侧应选中「Excel 打开 CSV 后学号前导零丢失」，中间可查看两轮原文。**先切换到 `release-notes` 会话**，再搜“学号前导零”，应命中第 2 轮。
@@ -460,13 +460,18 @@ JSONL 插件的 [Maven 配置](plugins/jsonl/pom.xml) 把 JAR 生成提前到 `p
 
 A 负责 `core/` 的解析器注册与调度，B 负责基础文本解析和回放分析。C 依据公开 API 独立实现 JSONL 插件，D 调用 B 的分析结果展示错误分布、失败请求、时间线和原始行。A 在此基础上接入 Codex 原生会话，并把按格式选择解析器的能力扩展到独立 Agent 看板。
 
+由 A 的账号发布的两条合并后自动审查意见，均对应修复提交 `9f4f977`。原 PR 保留了代码位置和复核结果。
+
+- [#11 看板与上下文](https://github.com/shmzl1/loginsight-replay/pull/11#issuecomment-7643874045) 的同路径文件替换会残留旧会话，自动标题还可能带出未选提问。修复后重新识别文件并让标题跟随选段，9 项看板接口测试通过，Edge 核对了实际导出内容。共享片段内层 JSON 的尾随内容也会被拒绝，第三方 Agent 的单条异常记录不再阻断后续读取。
+- [#12 课堂会话](https://github.com/shmzl1/loginsight-replay/pull/12#issuecomment-7643881029) 在续轮超时且清理工具不可用时可能一直显示忙碌。修复后限制清理等待时间、回填执行结果并释放忙碌状态，同时收紧命令与凭据筛选。Windows 下 7 项课堂测试通过，超时和清理失败由模拟进程复现。
+
 ### 成员贡献与 AI 核验
 
 表中各次测试的数量对应关联提交或 PR 的验证范围。
 
 | 姓名（学号） | 本人实质改动及 Commit/PR | 审查他人的改动及结果 | 关键决策与 AI 核验 |
 | --- | --- | --- | --- |
-| A 黄钧（2024302131066） | [Issue #1](https://github.com/shmzl1/loginsight-replay/issues/1) · 初始化工程，完成[解析契约与 SPI #5](https://github.com/shmzl1/loginsight-replay/pull/5)、[边界测试 #9](https://github.com/shmzl1/loginsight-replay/pull/9)。后续开发 [Codex 看板 #11](https://github.com/shmzl1/loginsight-replay/pull/11)、[课堂样例 #12](https://github.com/shmzl1/loginsight-replay/pull/12)、[共享导入](https://github.com/shmzl1/loginsight-replay/commit/878c94f)和 [Agent 接口与隔离](https://github.com/shmzl1/loginsight-replay/commit/036d319)。 | [审查 C 的 #7](https://github.com/shmzl1/loginsight-replay/pull/7#pullrequestreview-6033558052) 时在 `b63ee05` 发现尾随内容、非字符串字段和 JAR 来源校验问题。C 以 [ac43233](https://github.com/shmzl1/loginsight-replay/commit/ac43233) [修复并回应](https://github.com/shmzl1/loginsight-replay/pull/7#issuecomment-7235778422)。A 在 `5e724f6` 复测尾随 `junk`、数字 `requestId` 和 JAR 来源，[复核通过](https://github.com/shmzl1/loginsight-replay/pull/7#pullrequestreview-6106443290)，合并为 `881024a`。另[核准 #10 的审查记录](https://github.com/shmzl1/loginsight-replay/pull/10#pullrequestreview-6214867590)。 | 采纳 AI 建议，仅在测试资源登记测试提供者。JDK 17 下 5 项测试通过，核对生产 JAR 未包含测试提供者。[决策记录](https://github.com/shmzl1/loginsight-replay/commit/2623eb3)<br>另对照 [list-lab](samples/codex/list-lab.jsonl) 核实两轮合计 45,282。[课堂投影测试](classroom/test_project_sessions.py) 4 项通过。 |
+| A 黄钧（2024302131066） | [Issue #1](https://github.com/shmzl1/loginsight-replay/issues/1) · 初始化工程，完成[解析契约与 SPI #5](https://github.com/shmzl1/loginsight-replay/pull/5)、[边界测试 #9](https://github.com/shmzl1/loginsight-replay/pull/9)。后续开发 [Codex 看板 #11](https://github.com/shmzl1/loginsight-replay/pull/11)、[课堂样例 #12](https://github.com/shmzl1/loginsight-replay/pull/12)、[共享导入](https://github.com/shmzl1/loginsight-replay/commit/878c94f)和 [Agent 接口与隔离](https://github.com/shmzl1/loginsight-replay/commit/036d319)。 | [审查 C 的 #7](https://github.com/shmzl1/loginsight-replay/pull/7#pullrequestreview-6033558052) 时在 `b63ee05` 发现尾随内容、非字符串字段和 JAR 来源校验问题。C 以 [ac43233](https://github.com/shmzl1/loginsight-replay/commit/ac43233) [修复并回应](https://github.com/shmzl1/loginsight-replay/pull/7#issuecomment-7235778422)。A 在 `5e724f6` 复测尾随 `junk`、数字 `requestId` 和 JAR 来源，[复核通过](https://github.com/shmzl1/loginsight-replay/pull/7#pullrequestreview-6106443290)，合并为 `881024a`。另[核准 #10 的审查记录](https://github.com/shmzl1/loginsight-replay/pull/10#pullrequestreview-6214867590)。 | 采纳 AI 建议，仅在测试资源登记测试提供者。JDK 17 下 5 项测试通过，核对生产 JAR 未包含测试提供者。[决策记录](https://github.com/shmzl1/loginsight-replay/commit/2623eb3)<br>另对照 [list-lab](samples/codex/list-lab.jsonl) 核实两轮合计 45,282。[课堂测试](classroom/test_project_sessions.py)覆盖样例筛选和续轮异常。 |
 | B 焦思源（2023302071271） | [Issue #2](https://github.com/shmzl1/loginsight-replay/issues/2) · 在 [feat/text-replay](https://github.com/shmzl1/loginsight-replay/tree/feat/text-replay) 实现文本解析、跨来源关联、稳定排序和 UTC 分钟统计。[提交 ff31fef](https://github.com/shmzl1/loginsight-replay/commit/ff31fef) · [PR #6](https://github.com/shmzl1/loginsight-replay/pull/6) | [审查 A 的 #5](https://github.com/shmzl1/loginsight-replay/pull/5#pullrequestreview-5970386661) 时提出补测 `format()` 返回 `null` 或空白。A [回应并补测](https://github.com/shmzl1/loginsight-replay/pull/5#issuecomment-7119643410)，B 在 [4b64d2d](https://github.com/shmzl1/loginsight-replay/commit/4b64d2d) 核对异常类型和提供者类名，[复核 #9 通过](https://github.com/shmzl1/loginsight-replay/pull/9#pullrequestreview-6095485512)。 | 采纳 AI 建议，在回放记录中保留来源标识、文件名、物理行号和原文。16 项 Maven 测试通过，逐行核对 `campus.txt`，来源和原文一致。[验证记录](https://github.com/shmzl1/loginsight-replay/commit/11d3cc3) |
 | C 郑世超（2024302111024） | [Issue #3](https://github.com/shmzl1/loginsight-replay/issues/3) · 在 `feat/jsonl-plugin` 完成 [JSONL 独立解析插件 #7](https://github.com/shmzl1/loginsight-replay/pull/7)。[5fe8254](https://github.com/shmzl1/loginsight-replay/commit/5fe8254) 实现解析和 SPI，`0774def` 记录首轮核验，`ac43233` 修复三项问题，`2487cfe` 同步主线并解决 README 冲突。 | [审查 D 的 #8](https://github.com/shmzl1/loginsight-replay/pull/8#pullrequestreview-6124936773) 提出 3 项必改、4 项建议。经 D 同意，C 在 [78e77c0 逐条修订](https://github.com/shmzl1/loginsight-replay/pull/8#issuecomment-7300401925)，修正表格、文件换行和测试数字，处理 Git Bash 路径转换并将 HTTP 回归纳入 CI。[复核通过](https://github.com/shmzl1/loginsight-replay/pull/8#pullrequestreview-6124941326)，合并为 `7f4b780`。 | 采用 AI 辅助生成的 JSONL 解析与测试骨架，选用 `org.json`，API 设为 `provided`。[首轮核验](https://github.com/shmzl1/loginsight-replay/commit/5fe8254)确认 SPI 可发现真实 JAR。去掉级别大写转换后断言失败，恢复后通过。修复后 JDK 21（目标 17）和 Maven 3.9.16 验证 core 18 项、JSONL 14 项通过，Checkstyle 0 违规。独立 JAR 未打入 API 或 `org.json`，宿主 2 项 HTTP 测试通过。 |
 | D 林宸宇（2023302081285） | [Issue #4](https://github.com/shmzl1/loginsight-replay/issues/4) · 完成 Web 故障回放、发行启动器和 HTTP 端到端测试，覆盖导入、错误分布、时间线与原文定位。[提交 0ea99cf](https://github.com/shmzl1/loginsight-replay/commit/0ea99cf) · [6f9b456](https://github.com/shmzl1/loginsight-replay/commit/6f9b456) 同步主线并解决冲突 · [PR #8](https://github.com/shmzl1/loginsight-replay/pull/8) | [审查 B 的 #6](https://github.com/shmzl1/loginsight-replay/pull/6#pullrequestreview-5975655677)，核对同一分钟多条错误只列一次失败请求，以及相同时间戳的导入次序和行号。反转行号排序触发失败，恢复后通过，审查结论为批准。[排序与去重说明](https://github.com/shmzl1/loginsight-replay/pull/6#issuecomment-7010557393) | [采纳 AI 建议](https://github.com/shmzl1/loginsight-replay/commit/c2a0e7c)，复用 B 的分析接口，通过可选 JAR 启停 JSONL。Edge 核对 `campus.txt` 第 5 行和 `quota.jsonl` 第 2 行原文。同步主线后，[32 项单元测试和 2 项 HTTP 测试通过](https://github.com/shmzl1/loginsight-replay/pull/8#issuecomment-7278440447)。 |

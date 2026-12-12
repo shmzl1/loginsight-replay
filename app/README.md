@@ -15,7 +15,7 @@ mvn -B -ntp clean verify
 | 启动模式 | Windows PowerShell | macOS / Linux |
 | --- | --- | --- |
 | 默认启动（8080） | `.\app\replay.cmd` | `sh app/replay.sh` |
-| 追加 JSONL 插件（8081） | `.\app\replay.cmd 8081 ".\plugins\jsonl\target\loginsight-jsonl-0.4.0.jar"` | `sh app/replay.sh 8081 plugins/jsonl/target/loginsight-jsonl-0.4.0.jar` |
+| 追加 JSONL 插件（8081） | `.\app\replay.cmd 8081 ".\plugins\jsonl\target\loginsight-jsonl-0.4.1.jar"` | `sh app/replay.sh 8081 plugins/jsonl/target/loginsight-jsonl-0.4.1.jar` |
 
 打开终端显示的回环地址。默认首页为 [http://127.0.0.1:8080/](http://127.0.0.1:8080/)。首页按 Java SPI 发现的 Agent 插件列出入口。点击 **Codex** 进入 `/board?agent=codex`，选择任务和 Token 柱即可查看该轮用量与对话；从顶部搜索框可定位同一 Agent 的历史记录，复制上下文或导出 Markdown。Codex 插件读取本机原生会话日志；没有本机记录时可点击「离线样例」。按 Ctrl+C 停止服务。
 
@@ -24,7 +24,7 @@ mvn -B -ntp clean verify
 在 `release/CodexTrace` 打开 PowerShell，用以下命令同时启用共享导入和两条公开会话。指定目录会覆盖默认的 `CODEX_HOME/sessions` 或用户主目录下的 `.codex/sessions`。端口设为 `0` 时，按终端实际输出的地址访问。
 
 ```powershell
-.\app\replay.cmd 8081 .\plugins\jsonl\target\loginsight-jsonl-0.4.0.jar --sessions .\samples\token-demo
+.\app\replay.cmd 8081 .\plugins\jsonl\target\loginsight-jsonl-0.4.1.jar --sessions .\samples\token-demo
 ```
 
 进入 **Codex → 实时看板**，选 `release-notes`，搜索“可信的上一轮累计值”。点「只修当前会话的 Token 显示」第 1 轮并加选第 2 轮，核对预览后复制或导出。默认「离线样例」只读 `samples/codex/` 顶层的三项任务。源码环境的样例准备命令见[根目录说明](../README.md#场景一-找回-token-显示异常的排查过程)。
@@ -41,7 +41,7 @@ mvn -B -ntp clean verify
 启动器的第一个位置参数是端口，后续每个位置参数都是一个 JAR 路径。按[第三方 Agent 接入示例](../README.md#接入其他-agent以-codex-插件为例)从公开 API 编译 Fixture Agent，生成插件和示例日志后，在已构建的仓库根目录同时加载两份插件。
 
 ```powershell
-.\app\replay.cmd 8083 .\target\fixture-agent\fixture-agent.jar .\plugins\jsonl\target\loginsight-jsonl-0.4.0.jar --sessions .\target\fixture-agent\traces
+.\app\replay.cmd 8083 .\target\fixture-agent\fixture-agent.jar .\plugins\jsonl\target\loginsight-jsonl-0.4.1.jar --sessions .\target\fixture-agent\traces
 ```
 
 打开终端打印的首页，点击 Fixture Agent，查看 fixture 项目的「Fixture request」。JSONL 插件为看板提供共享导入能力。省略某个外部 JAR 并重启，即可停用该插件。
@@ -61,4 +61,4 @@ python app/tests/replay_e2e.py
 python app/tests/board_e2e.py
 ```
 
-这两个脚本使用打包后的 Java 入口。前者核对错误统计、顺序、原文、插件启停和坏行处理，后者核对用量、检索、共享片段、第三方 Agent 发现和会话隔离。CI 在 Maven 验证之后也运行同一个脚本。[CI 工作流](../.github/workflows/verify.yml)
+这两个脚本使用打包后的 Java 入口。前者核对错误统计、顺序、原文、插件启停和坏行处理，后者核对用量、检索、共享片段、第三方 Agent 发现和会话隔离。CI 在 Maven 验证之后依次运行这两个脚本。[CI 工作流](../.github/workflows/verify.yml)
