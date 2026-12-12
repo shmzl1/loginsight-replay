@@ -29,7 +29,7 @@ Expected java.lang.IllegalStateException to be thrown, but nothing was thrown.
 [INFO] BUILD SUCCESS</pre><p>上述数量对应该提交的 core 测试。恢复后 git diff 确认注册表源码与原提交一致。</p></article>
 <article id="versions"><h2>持续集成与发布核对</h2>
 <p>推送到 main 或向 main、feat/codex-task-board 提交 PR 时，<code>.github/workflows/verify.yml</code> 运行 Maven、HTTP 回归、浏览器回归和课堂筛选测试。Checkstyle 检查 Java 主源码和测试中的制表符、通配符导入、花括号与未使用的导入。</p>
-<p>GitHub Actions 的 Maven verification 第 45 次运行（48805100958）对应提交 <code>2a4fe3b</code>，结果成功。提交与运行链接见<a href="../../README.md">项目说明</a>。</p>
+<p>版本 <code>v0.4.1</code> 对应提交 <code>a9624be</code>。<a href="https://github.com/shmzl1/loginsight-replay/actions/runs/48931030341">Maven verification #46</a> 和 <a href="https://github.com/shmzl1/loginsight-replay/runs/150493307548">SonarCloud 质量门禁</a> 均已通过。</p>
 <p>交付包中使用 <a href="../../../release/RELEASE.md">release/RELEASE.md</a> 核对最终 Commit、Tag 目标、各发行文件 SHA-256、CI 状态和解压运行结论。</p></article>
 <article id="review"><h2>一条 PR 的连续证据</h2><h3>1　A 提出具体意见</h3><blockquote>“给 <code>discoversParserFromPackagedJar</code> 传入不存在的 JAR 路径，测试仍然通过。请让错误路径触发失败，并在有效路径下断言提供者类确实从指定 JAR 加载。”</blockquote><p>shmzl1 · CHANGES_REQUESTED · PR #7，Review 6033558052。其余两项是拒绝 JSON 尾随内容，并在非字符串字段错误中指出字段名。</p><h3>2　C 修改与回应</h3><blockquote>“加载时父加载器换成 platform，只给 JAR、API 与 JSON 库三个 URL，并用同一服务类型调用 ServiceLoader，断言仅 1 个提供者、类名正确、CodeSource 指向该 JAR，且能解析样例。”</blockquote><p>WHU-David · 修复 <code>ac43233</code> · PR #7 回应 7235778422。</p><h3>3　A 复核后合并</h3><blockquote>“SPI 提供者的 CodeSource 指向指定 JAR，使用不存在的路径时测试按预期失败。JDK 17 全量 verify 的 32 项测试通过，Checkstyle 0 违规，同提交 CI 成功。”</blockquote><p>shmzl1 · APPROVED · 在 <code>5e724f6</code> 复核，Review 6106443290。合并提交 <code>881024ab9d85120ec80953db95634ddb385a2d9a</code>。</p></article>
 <article id="ai"><h2>四人的关键决策与 AI 核验</h2>

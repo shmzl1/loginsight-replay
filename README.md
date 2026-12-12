@@ -381,7 +381,7 @@ JSONL 插件的 [Maven 配置](plugins/jsonl/pom.xml) 把 JAR 生成提前到 `p
 3. 在运行器临时目录安装 Playwright 1.56.1 和 Chromium，运行 `app/tests/board_browser.cjs`。
 4. 运行 `classroom/test_project_sessions.py`，核对课堂记录筛选和隐私处理。
 
-在 [Actions](https://github.com/shmzl1/loginsight-replay/actions/workflows/verify.yml) 按提交号选中一次运行，展开 `verify` 作业中的具体步骤。可核对的成功运行包括 [#45 · 2a4fe3b](https://github.com/shmzl1/loginsight-replay/actions/runs/48805100958) 和 [#33 · aea6f12](https://github.com/shmzl1/loginsight-replay/actions/runs/47787270375)。GitHub 另列 [SonarCloud 静态分析](https://sonarcloud.io/dashboard?id=shmzl1_loginsight-replay&branch=main)。每次运行只证明对应提交的结果。发行版的本地验证与 CI 状态见 `release/RELEASE.md`。
+在 [Actions](https://github.com/shmzl1/loginsight-replay/actions/workflows/verify.yml) 按提交号选中一次运行，展开 `verify` 作业中的具体步骤。`v0.4.1` 对应提交 `a9624be` 的 [Maven verification #46](https://github.com/shmzl1/loginsight-replay/actions/runs/48931030341) 和 [SonarCloud 质量门禁](https://github.com/shmzl1/loginsight-replay/runs/150493307548) 均已通过。发行版的本地验证与 CI 状态见 `release/RELEASE.md`。
 
 ## 开发与贡献
 
@@ -421,7 +421,7 @@ JSONL 插件的 [Maven 配置](plugins/jsonl/pom.xml) 把 JAR 生成提前到 `p
 | Token 排查 | 按[场景一](#场景一-找回-token-显示异常的排查过程)进入指定样例目录对应的实时看板，选「整理发布验收清单」，搜“可信的上一轮累计值”。 | 命中「只修当前会话的 Token 显示」第 1 轮。加选第 2 轮，能核对定位过程、`null` 和回复中记录的 1,299,453。 |
 | 独立扩展 | 按下文启停 JSONL 插件，两次使用同一份 [excel-id.jsonl](samples/shared/excel-id.jsonl)。 | 未启用时提示缺少插件，启用后出现两轮原文。从另一会话搜索能定位第 2 轮，删除后该片段消失。 |
 | 回放与错误处理 | 在 8081 实例按[应用日志故障回放](#应用日志故障回放)导入 `campus.txt` 和 `quota.jsonl`，最后故意用 JSONL 解析文本文件。 | `R-17` 由 3 条变 5 条，08:00 UTC 的 ERROR 由 1 条变 2 条。「获取连接超时」对应 quota 第 2 行。失败时指明文件和行号，此前数据保留。 |
-| 质量与交付 | 核对[设计文档](docs/DESIGN.docx)的架构图和流程图、[测试断言及 CI](#测试与持续集成)、下方 Review 和 `release/RELEASE.md`。 | 在解压后的 `project/` 用 `git rev-parse HEAD` 和 `git rev-parse "v0.4.1^{commit}"` 核对提交，按记录逐个比对发行文件的 SHA-256，再从 `release/` 的可运行目录启动。 |
+| 质量与交付 | 核对[设计文档](docs/DESIGN.docx)的架构图和流程图、[测试断言及 CI](#测试与持续集成)、下方 Review 和 `release/RELEASE.md`。 | 在解压后的 `project/` 用 `git rev-parse HEAD` 和 `git rev-parse "v0.4.1+docs.1^{commit}"` 核对提交，按记录逐个比对发行文件的 SHA-256，再从 `release/` 的可运行目录启动。 |
 
 #### 独立插件验收
 
@@ -459,11 +459,6 @@ JSONL 插件的 [Maven 配置](plugins/jsonl/pom.xml) 把 JAR 生成提前到 `p
 | D 林宸宇（2023302081285） | 本地故障回放网页、发行启动器、原文定位和 HTTP 端到端验证。 | [Issue #4](https://github.com/shmzl1/loginsight-replay/issues/4) · [PR #8](https://github.com/shmzl1/loginsight-replay/pull/8) |
 
 A 负责 `core/` 的解析器注册与调度，B 负责基础文本解析和回放分析。C 依据公开 API 独立实现 JSONL 插件，D 调用 B 的分析结果展示错误分布、失败请求、时间线和原始行。A 在此基础上接入 Codex 原生会话，并把按格式选择解析器的能力扩展到独立 Agent 看板。
-
-由 A 的账号发布的两条合并后自动审查意见，均对应修复提交 `9f4f977`。原 PR 保留了代码位置和复核结果。
-
-- [#11 看板与上下文](https://github.com/shmzl1/loginsight-replay/pull/11#issuecomment-7643874045) 的同路径文件替换会残留旧会话，自动标题还可能带出未选提问。修复后重新识别文件并让标题跟随选段，9 项看板接口测试通过，Edge 核对了实际导出内容。共享片段内层 JSON 的尾随内容也会被拒绝，第三方 Agent 的单条异常记录不再阻断后续读取。
-- [#12 课堂会话](https://github.com/shmzl1/loginsight-replay/pull/12#issuecomment-7643881029) 在续轮超时且清理工具不可用时可能一直显示忙碌。修复后限制清理等待时间、回填执行结果并释放忙碌状态，同时收紧命令与凭据筛选。Windows 下 7 项课堂测试通过，超时和清理失败由模拟进程复现。
 
 ### 成员贡献与 AI 核验
 
